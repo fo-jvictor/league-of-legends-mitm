@@ -1,0 +1,81 @@
+# Arquitetura
+
+Detalhe do fluxo e das classes. Leia quando for mexer nos proxies, no yaml ou no ciclo de vida. Visão curta: `../CLAUDE.md`.
+
+## Pacotes
+
+```
+org.example
+├── Main                      # ponto de entrada e orquestração
+├── launcher/
+│   └── RiotClientLauncher    # mata e relança os processos Riot/League
+├── resolver/
+│   └── RiotInstallationResolver  # localiza system.yaml e RiotClientServices.exe
+├── yaml/
+│   └── SystemYamlManager     # backup, reescrita e restauração do system.yaml
+├── lifecycle/
+│   └── ProxyLifecycleManager # singleton: dono de todos os servidores
+├── proxy/
+│   ├── ConfigProxyServer     # proxy HTTP do clientconfig (porta 21123)
+│   ├── HttpReverseProxyServer# proxy HTTP reverso dinâmico (1 por host)
+│   ├── HttpProxySupport      # plumbing HTTP compartilhado (headers, gzip, envio)
+│   ├── UrlRewriter           # acha URLs, sobe proxies locais e substitui
+│   ├── TunnelProxyServer     # túnel TCP cru (LCDS/RTMP)
+│   └── TunnelConnectionHandler # pipe bidirecional de uma conexão TCP
+└── ui/                       # ver seção "UI"
+```
+
+## Fluxo de inicialização (`Main`)
+
+1. `RiotInstallationResolver.resolveSystemYaml()` acha o `system.yaml` (via metadados da Riot em `ALLUSERSPROFILE`, com fallback por drives C:–F:).
+2. `SystemYamlManager` faz backup (`system.yaml.backup`) e **reescreve**:
+   - Troca blocos `lcds:` → `lcds_host: 127.0.0.1` e `lcds_port:` por uma porta local sequencial (base `21110`), guardando `portaLocal → (relayHost, remotePort)`. O `relayHost` vira `feapp.<região>.lol.pvp.net`.
+   - `UrlRewriter.rewriteUrls` substitui cada URL http(s) por `http://127.0.0.1:<porta>` de um proxy reverso dinâmico (respeitando a lista de exclusões).
+3. `ProxyLifecycleManager.initialize(yaml)` cria o singleton.
+4. `startConfigProxy(21123)` sobe o `ConfigProxyServer`.
+5. `startTunnelProxies()` sobe um `TunnelProxyServer` por entrada do mapa de portas LCDS.
+6. GUI Swing (`RequestVisualizerFrame`) é aberta.
+7. `RiotClientLauncher.launch(21123)` mata os processos Riot/League e relança `RiotClientServices.exe` com `--client-config-url=http://127.0.0.1:21123` e `--launch-product=league_of_legends`.
+8. Espera `exit`/`quit` no stdin; se não houver console, aguarda indefinidamente (fechar a janela encerra).
+9. Shutdown hook + `finally` chamam `ProxyLifecycleManager.close()`, que fecha tudo e **restaura o `system.yaml`**.
+
+## ConfigProxyServer (porta 21123)
+
+- Encaminha cada requisição para `https://clientconfig.rpg.riotgames.com` + path.
+- Se a resposta for JSON: `modifyConfigJson` percorre recursivamente (objetos e arrays) e remapeia chaves `*lcds_host`/`*lcds_port` para o túnel local; depois `UrlRewriter.rewriteUrls` troca todas as URLs restantes por proxies locais.
+- Usa `HttpProxySupport` para montar o request upstream, descomprimir gzip e enviar a resposta.
+
+## HttpReverseProxyServer (dinâmico, 1 por host)
+
+- Criado sob demanda por `ProxyLifecycleManager.getOrCreateProxyPort(hostUrl)` na porta `0` (SO escolhe uma livre; sem corrida de check-then-bind).
+- Força **HTTP/1.1** para casar com o cliente.
+- `cleanSetCookieHeader` remove `Domain=` e `Secure` dos `Set-Cookie`, para o cliente guardar o cookie em `127.0.0.1` e reenviar.
+- Debug: quando o host contém `authenticate`, imprime headers de entrada/saída e o corpo — **inclui credenciais, intencional** (ver CLAUDE.md).
+
+## HttpProxySupport (compartilhado)
+
+- `buildUpstreamRequest`: copia headers do cliente exceto os restritos pelo `HttpClient` (`host`, `content-length`, `connection`, `expect`, `upgrade`, hop-by-hop) e os de encoding; força `Accept-Encoding: gzip`.
+- `decodeBody`: descomprime gzip.
+- `sendResponse`: usa `-1` (sem corpo) para HEAD/204/304/1xx/corpo vazio — `0` significaria "chunked".
+- `isSkippedResponseHeader`: remove `content-length`/`transfer-encoding`/`content-encoding`/`connection`/`keep-alive` e pseudo-headers `:`.
+- `sendBadGateway`: 502 tolerante a headers já enviados.
+
+## UrlRewriter
+
+- Regex acha `https?://...`; `EXCLUDED` lista hosts que não devem ser proxiados (CDN, youtube, vivox, páginas de suporte/legais, etc.).
+- Para cada URL não-excluída, pega/cria um proxy local e substitui pela URL `127.0.0.1:<porta>`.
+
+## Túnel TCP (LCDS/RTMP)
+
+- `TunnelProxyServer` escuta em `127.0.0.1:<portaLocal>`; para cada conexão aceita, cria um `TunnelConnectionHandler` que **conecta ao host remoto dentro do handler** (com timeout de 10s), então o `accept()` nunca trava por um remoto lento.
+- Porta remota vem do `lcds_port` do yaml (padrão `2099`).
+- `TunnelConnectionHandler` faz pipe bidirecional em virtual threads, com half-close (`shutdownOutput`) ao fim de cada direção; registra o primeiro pacote (detecta handshake TLS). Handlers se auto-removem do set ao fechar.
+
+## UI (`org.example.ui`)
+
+- **Modelo/eventos:** `RequestLog` (uma requisição; campos mutáveis `volatile` pois são escritos pelos proxies e lidos pela EDT), `RequestLogManager` (singleton pub/sub, máx. 1000 logs, suporta pausa).
+- **Janela principal:** `RequestVisualizerFrame` — tabela (`RequestTableModel` + `RequestTableCellRenderer`), filtro com debounce via `RequestFilter` (DSL `host:`/`path:`/`method:`/`status:`, texto livre busca em URL/headers/corpos, `-` nega), `ColumnChooser` (mostrar/ocultar/resetar colunas), menu de contexto (Send to Repeater, copiar URL/cURL/body/headers), pausar e auto-scroll.
+- **Detalhe:** `RequestDetailPanel` — host em destaque + URL com quebra de linha, abas de corpo/headers, busca Ctrl+F com destaque, formatação de corpo em cache (grandes formatados em background).
+- **Repeater:** `HttpSender` (envia 1 request editado; **não segue redirects**; descarta e reporta headers restritos; decodifica gzip), `RepeaterPanel` (editar método/URL/headers/body e ver resposta; quebra de linha ligada), `RepeaterFrame` (abas fecháveis).
+- **Triagem:** `RequestFlags` calcula flags de bug bounty por requisição (AUTH/COOKIE/TOKEN/ID) a partir de headers, URL e corpos; `RequestLog.getFlags()` cacheia (invalida ao chegar a resposta). A coluna "Flags" renderiza letras coloridas (via HTML, conteúdo fixo e seguro), e `RequestFilter` aceita `flag:...`.
+- **Apoio:** `Theme` (cores/fontes/formatação, `hex()`), `CurlBuilder`, `BodyFormatter`, `SimpleDocumentListener`.
