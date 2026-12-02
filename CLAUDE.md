@@ -23,6 +23,8 @@ Backlog e features de bug bounty: veja **`docs/ROADMAP.md`**.
 - Dependências (Maven): `snakeyaml` 2.2, `org.json` 20240303. Classe principal: `org.example.Main`.
 - Build normal: pelo IntelliJ, ou `mvn compile` / `mvn package`. (Obs.: `mvn` pode não estar no PATH desta máquina; o JDK Liberica 21 está no path acima.)
 - **Executar de verdade exige privilégios de administrador**: o app escreve no `system.yaml` dentro da instalação da Riot e mata/relança processos do cliente. Rodar fecha o LoL aberto.
+- **Testes:** JUnit 5 em `src/test/java` — rode pelo IntelliJ ou `mvn test`. Alvos: reescrita do yaml, `cleanSetCookieHeader`, `UrlRewriter`, `RequestFilter` (puros, não sobem proxies).
+- **Recuperação:** se o app foi morto à força e o LoL parou de conectar, `Main --restore` (ou `restore-system-yaml.bat`) devolve o `system.yaml` original a partir do backup, sem subir nada.
 - Não há plugin `exec` nem jar executável configurado ainda (ver ROADMAP).
 
 ## Convenções
@@ -36,7 +38,7 @@ Backlog e features de bug bounty: veja **`docs/ROADMAP.md`**.
 ## Pegadinhas / decisões importantes
 
 - **Logs de credenciais são intencionais.** `HttpReverseProxyServer` imprime corpo de login e headers `Authorization`/`Cookie` quando o host contém `authenticate`. É de propósito, para observar o login. O repositório é **privado** (github.com/fo-jvictor/league-of-legends-mitm) — mantê-lo privado; esses logs são de runtime (não há segredos commitados no código).
-- **`system.yaml` pode ficar modificado** se o processo for morto à força (taskkill/crash) antes do shutdown hook. O backup fica em `system.yaml.backup` ao lado dele; na próxima execução ele é restaurado antes de reescrever.
+- **`system.yaml` pode ficar modificado** se o processo for morto à força (taskkill/crash) antes do shutdown hook. O backup fica em `system.yaml.backup` ao lado dele; na próxima execução ele é restaurado antes de reescrever. Para restaurar na hora, sem subir o app: `Main --restore` / `restore-system-yaml.bat`.
 - Mantenha os testes/validações em servidores locais falsos (localhost), nunca batendo nos servidores reais da Riot sem necessidade.
 
 ## Trabalhando com IA

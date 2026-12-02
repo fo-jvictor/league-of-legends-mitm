@@ -20,10 +20,25 @@ org.example
 │   ├── HttpReverseProxyServer# proxy HTTP reverso dinâmico (1 por host)
 │   ├── HttpProxySupport      # plumbing HTTP compartilhado (headers, gzip, envio)
 │   ├── UrlRewriter           # acha URLs, sobe proxies locais e substitui
+│   ├── MatchReplaceRule      # uma regra de reescrita (request/response)
+│   ├── MatchReplaceEngine    # singleton: regras + aplicação no proxy
 │   ├── TunnelProxyServer     # túnel TCP cru (LCDS/RTMP)
 │   └── TunnelConnectionHandler # pipe bidirecional de uma conexão TCP
 └── ui/                       # ver seção "UI"
 ```
+
+## Recuperação (`Main --restore`)
+
+- `java org.example.Main --restore` (ou `-restore`/`restore`) resolve o `system.yaml`, chama `SystemYamlManager.restore()` e sai — **sem** subir proxies, GUI ou relançar o cliente. É a saída quando o app foi morto à força (taskkill/crash) e o `system.yaml` ficou apontando para portas locais. Atalho: `restore-system-yaml.bat` na raiz.
+- Rede de segurança redundante: a reescrita normal (`rewrite()`) também restaura um `system.yaml.backup` obsoleto antes de reescrever.
+
+## Testes (`src/test/java`, JUnit 5)
+
+- `yaml/SystemYamlManagerTest` — rewrite redireciona LCDS e cria backup; restore volta ao original e apaga o backup; rewrite recupera de um yaml modificado obsoleto. Usa `@TempDir` e yaml só com hosts excluídos (não sobe proxies reais).
+- `proxy/HttpReverseProxyServerTest` — `cleanSetCookieHeader` (agora `static` de pacote) remove só `Domain=`/`Secure`.
+- `proxy/UrlRewriterTest` — `isExcluded` (CDN/estáticos vs. APIs reais) e `rewriteUrls` deixa URLs excluídas intactas.
+- `ui/RequestFilterTest` — DSL do filtro (`host:`/`path:`/`method:`/`status:`/`flag:`, texto livre, negação, AND).
+- Rodam no IntelliJ ou `mvn test` (surefire).
 
 ## Fluxo de inicialização (`Main`)
 
@@ -51,6 +66,7 @@ org.example
 - Força **HTTP/1.1** para casar com o cliente.
 - `cleanSetCookieHeader` remove `Domain=` e `Secure` dos `Set-Cookie`, para o cliente guardar o cookie em `127.0.0.1` e reenviar.
 - Debug: quando o host contém `authenticate`, imprime headers de entrada/saída e o corpo — **inclui credenciais, intencional** (ver CLAUDE.md).
+- **Match & Replace:** antes de encaminhar, chama `MatchReplaceEngine.applyRequest` (reescreve `targetUrl`, muta os headers do `exchange` e o corpo); depois do `decodeBody`, copia os headers da resposta para um mapa case-insensitive e chama `applyResponse` (reescreve headers/corpo). O log registra o que foi **de fato** enviado/recebido e marca `RequestLog.matchReplaceApplied` quando alguma regra atuou.
 
 ## HttpProxySupport (compartilhado)
 
@@ -75,8 +91,9 @@ org.example
 
 - **Modelo/eventos:** `RequestLog` (uma requisição; campos mutáveis `volatile` pois são escritos pelos proxies e lidos pela EDT), `RequestLogManager` (singleton pub/sub, máx. 1000 logs, suporta pausa).
 - **Janela principal:** `RequestVisualizerFrame` — tabela (`RequestTableModel` + `RequestTableCellRenderer`), filtro com debounce via `RequestFilter` (DSL `host:`/`path:`/`method:`/`status:`, texto livre busca em URL/headers/corpos, `-` nega), `ColumnChooser` (mostrar/ocultar/resetar colunas), menu de contexto (Send to Repeater, copiar URL/cURL/body/headers), pausar e auto-scroll.
-- **Detalhe:** `RequestDetailPanel` — host em destaque + URL com quebra de linha, abas de corpo/headers, busca Ctrl+F com destaque, formatação de corpo em cache (grandes formatados em background).
+- **Detalhe:** `RequestDetailPanel` — host em destaque + URL com quebra de linha, abas de corpo/headers, busca Ctrl+F com destaque, formatação de corpo em cache (médios formatados em background). **Corpos grandes:** acima de ~1 MB não são pretty-printed (estoura CPU/memória) e a exibição é **truncada** em ~200 KB (`MAX_RENDER_CHARS`) — o layout do `JTextArea` roda na EDT e travaria o app inteiro; o conteúdo completo sai pelo "Copy response/request body" do menu de contexto.
 - **Repeater:** `HttpSender` (envia 1 request editado; **não segue redirects**; descarta e reporta headers restritos; decodifica gzip), `RepeaterPanel` (editar método/URL/headers/body e ver resposta; quebra de linha ligada), `RepeaterFrame` (abas fecháveis).
 - **Triagem (destaque):** `RequestFlags` calcula flags de bug bounty por requisição (AUTH/COOKIE/TOKEN/ID) a partir de headers, URL e corpos; `RequestLog.getFlags()` cacheia (invalida ao chegar a resposta). A coluna "Flags" renderiza letras coloridas (`RequestFlags.html/tooltip`, conteúdo fixo e seguro), e `RequestFilter` aceita `flag:...`.
 - **Triagem (dedup):** `EndpointKey` normaliza o path (UUID/número/hex longo → `{id}`, query descartada) e define a identidade de um endpoint; `EndpointTableModel` agrega por `EndpointKey` (contador, último status, flags OR); `EndpointsFrame` é uma janela que escuta o log ao vivo e, no duplo-clique, pede à janela principal para filtrar (`method:`/`host:`/prefixo estático).
+- **Match & Replace:** `proxy/MatchReplaceRule` é uma regra (alvo REQUEST/RESPONSE × URL/HEADER/BODY, match literal/regex, filtro por host, `enabled` volátil, Pattern compilado sob demanda); `proxy/MatchReplaceEngine` é o singleton que guarda as regras (`CopyOnWriteArrayList`, pub/sub) e as aplica no `HttpReverseProxyServer`. UI: `ui/MatchReplaceFrame` (add/edit/remover/ordenar; ordem = ordem de aplicação), `MatchReplaceTableModel`, `MatchReplaceCellRenderer`, `MatchReplaceRuleDialog`.
 - **Apoio:** `Theme` (cores/fontes/formatação, `hex()`), `CurlBuilder`, `BodyFormatter`, `SimpleDocumentListener`, `UndoSupport` (instala undo/redo — Ctrl+Z / Ctrl+Y / Ctrl+Shift+Z — em campos editáveis; Swing não tem undo por padrão; agrupa edições próximas no tempo para um Ctrl+Z desfazer a rajada inteira; instalar **depois** do `setText` inicial).
