@@ -23,6 +23,10 @@ public class RequestDetailPanel extends JPanel {
 
     /** Bodies larger than this are pretty-printed in the background so the window doesn't freeze. */
     private static final int ASYNC_FORMAT_THRESHOLD = 200 * 1024;
+    /** Above this, skip pretty-printing entirely: it balloons size/line count and the render below caps anyway. */
+    private static final int PRETTY_PRINT_LIMIT = 1024 * 1024;
+    /** Hard cap on what we feed the JTextArea: beyond this its layout on the EDT freezes the whole app. */
+    private static final int MAX_RENDER_CHARS = 200 * 1024;
     private static final int MAX_SEARCH_HIGHLIGHTS = 5000;
     private static final String SHOWN_TEXT = "shownText";
 
@@ -305,15 +309,25 @@ public class RequestDetailPanel extends JPanel {
     private void showBody(JTextArea area, RequestLog log, boolean response) {
         String cached = response ? log.getFormattedResponseBody() : log.getFormattedRequestBody();
         if (cached != null) {
-            setTextIfChanged(area, cached);
+            setBodyText(area, cached);
             return;
         }
 
         String raw = response ? log.getResponseBody() : log.getRequestBody();
+
+        // Huge bodies (e.g. a 2 MB challenges payload): pretty-printing balloons size and line count,
+        // and feeding all of it to the JTextArea freezes the EDT. Skip formatting, cache the raw text
+        // so reselecting is instant, and let setBodyText cap what is actually rendered.
+        if (raw.length() > PRETTY_PRINT_LIMIT) {
+            store(log, response, raw);
+            setBodyText(area, raw);
+            return;
+        }
+
         if (raw.length() < ASYNC_FORMAT_THRESHOLD) {
             String formatted = BodyFormatter.format(raw);
             store(log, response, formatted);
-            setTextIfChanged(area, formatted);
+            setBodyText(area, formatted);
             return;
         }
 
@@ -343,11 +357,28 @@ public class RequestDetailPanel extends JPanel {
                     }
                 } catch (Exception e) {
                     if (current == log) {
-                        setTextIfChanged(area, raw);
+                        setBodyText(area, raw);
                     }
                 }
             }
         }.execute();
+    }
+
+    /**
+     * Renders a body into the area, capping the length first. A JTextArea lays out its whole
+     * document on the EDT, so a multi-MB body would freeze the app — we show the first
+     * {@link #MAX_RENDER_CHARS} and point to "Copy Body" for the full content.
+     */
+    private void setBodyText(JTextArea area, String text) {
+        if (text != null && text.length() > MAX_RENDER_CHARS) {
+            int hidden = text.length() - MAX_RENDER_CHARS;
+            String notice = "\n\n──────── corpo truncado na exibição ────────\n"
+                    + Theme.formatSize(hidden) + " ocultos de " + Theme.formatSize(text.length())
+                    + ". Botão direito na linha → Copy response/request body para o conteúdo completo.";
+            setTextIfChanged(area, text.substring(0, MAX_RENDER_CHARS) + notice);
+        } else {
+            setTextIfChanged(area, text);
+        }
     }
 
     private static void store(RequestLog log, boolean response, String formatted) {
