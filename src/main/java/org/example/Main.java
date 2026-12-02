@@ -13,6 +13,14 @@ public class Main {
 
     public static void main(String[] args) {
 
+        // Recovery path: if the app was force-killed (taskkill/crash) before the shutdown hook ran,
+        // system.yaml stays pointing at local ports and the real client can't connect. "--restore"
+        // just puts the backup back, without launching proxies or touching the Riot processes.
+        if (hasFlag(args, "--restore", "-restore", "restore")) {
+            restoreOnly();
+            return;
+        }
+
         ProxyLifecycleManager manager = null;
         try {
             File systemYaml = RiotInstallationResolver.resolveSystemYaml();
@@ -86,6 +94,32 @@ public class Main {
             if (manager != null) {
                 manager.close();
             }
+        }
+    }
+
+    private static boolean hasFlag(String[] args, String... names) {
+        for (String arg : args) {
+            for (String name : names) {
+                if (arg.equalsIgnoreCase(name)) {
+                    return true;
+                }
+            }
+        }
+        return false;
+    }
+
+    /** Restores system.yaml from its backup and exits — no proxies, no GUI, no Riot relaunch. */
+    private static void restoreOnly() {
+        System.out.println("[Main] Restore mode: putting the original system.yaml back from backup.");
+        try {
+            File systemYaml = RiotInstallationResolver.resolveSystemYaml();
+            SystemYamlManager yamlManager = new SystemYamlManager(systemYaml);
+            yamlManager.restore();
+            System.out.println("[Main] Done. You can start the League client normally now.");
+        } catch (Exception e) {
+            System.err.println("[Main] Could not restore system.yaml: " + e.getMessage());
+            e.printStackTrace();
+            System.exit(1);
         }
     }
 }
