@@ -87,7 +87,7 @@ public class ConfigProxyServer implements HttpHandler, AutoCloseable {
             logEntry = new RequestLog("OUT", method, targetUrl);
             logEntry.setRequestHeaders(exchange.getRequestHeaders());
             if (requestBodyBytes.length > 0) {
-                logEntry.setRequestBody(new String(requestBodyBytes, StandardCharsets.UTF_8));
+                logEntry.setRequestBodyBytes(requestBodyBytes);
             }
             RequestLogManager.getInstance().addLog(logEntry);
 
@@ -125,7 +125,7 @@ public class ConfigProxyServer implements HttpHandler, AutoCloseable {
             logEntry.setStatusCode(statusCode);
             logEntry.setResponseHeaders(response.headers().map());
             if (responseBody.length > 0) {
-                logEntry.setResponseBody(new String(responseBody, StandardCharsets.UTF_8));
+                logEntry.setResponseBodyBytes(responseBody);
             }
             RequestLogManager.getInstance().updateLog(logEntry);
 

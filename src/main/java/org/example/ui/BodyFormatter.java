@@ -28,4 +28,22 @@ public final class BodyFormatter {
         }
         return raw;
     }
+
+    /** Compacts JSON onto a single line; non-JSON (or invalid) is returned unchanged. */
+    public static String minify(String raw) {
+        if (raw == null || raw.isBlank()) {
+            return raw == null ? "" : raw;
+        }
+        String trimmed = raw.trim();
+        try {
+            if (trimmed.startsWith("{")) {
+                return new JSONObject(trimmed).toString();
+            } else if (trimmed.startsWith("[")) {
+                return new JSONArray(trimmed).toString();
+            }
+        } catch (Exception e) {
+            // Not JSON or parse failed, return as is
+        }
+        return raw;
+    }
 }

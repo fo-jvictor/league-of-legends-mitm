@@ -313,6 +313,15 @@ public class RequestDetailPanel extends JPanel {
             return;
         }
 
+        // Binary body (protobuf, compressed, telemetry): decode it instead of showing mojibake.
+        byte[] bytes = response ? log.getResponseBodyBytes() : log.getRequestBodyBytes();
+        if (bytes != null && bytes.length > 0 && BodyDecoder.isBinary(bytes)) {
+            String rendered = renderBinary(bytes);
+            store(log, response, rendered);
+            setBodyText(area, rendered);
+            return;
+        }
+
         String raw = response ? log.getResponseBody() : log.getRequestBody();
 
         // Huge bodies (e.g. a 2 MB challenges payload): pretty-printing balloons size and line count,
@@ -379,6 +388,17 @@ public class RequestDetailPanel extends JPanel {
         } else {
             setTextIfChanged(area, text);
         }
+    }
+
+    /** Builds the decoded view of a binary body, prefixed with a banner that names what it is. */
+    private static String renderBinary(byte[] bytes) {
+        BodyDecoder.Result result = bytes.length <= PRETTY_PRINT_LIMIT
+                ? BodyDecoder.decode(bytes)
+                : new BodyDecoder.Result("binary", BodyDecoder.hexDump(bytes, BodyDecoder.HEX_LIMIT));
+        String banner = "⬢ corpo binário — " + result.badge() + " · " + Theme.formatSize(bytes.length)
+                + "   (decodificado; não é o texto cru)\n"
+                + "──────────────────────────────────────────────\n\n";
+        return banner + result.text();
     }
 
     private static void store(RequestLog log, boolean response, String formatted) {

@@ -32,6 +32,12 @@ public class RequestLog {
     private volatile String responseBody = "";
     private volatile long responseSize = -1;
 
+    // Raw bytes as captured, so binary bodies (protobuf, compressed, telemetry) can be decoded
+    // faithfully. null when the body came in as plain text (e.g. an error message). The String
+    // fields above stay as a best-effort UTF-8 view for search/filter/text display.
+    private volatile byte[] requestBodyBytes;
+    private volatile byte[] responseBodyBytes;
+
     // Pretty-printed bodies, computed once on demand by the UI (null = not computed yet).
     private volatile String formattedRequestBody;
     private volatile String formattedResponseBody;
@@ -133,7 +139,19 @@ public class RequestLog {
 
     public void setRequestBody(String requestBody) {
         this.requestBody = requestBody != null ? requestBody : "";
+        this.requestBodyBytes = null;
         this.formattedRequestBody = null;
+    }
+
+    /** Stores the request body as raw bytes; the String view is derived (best-effort UTF-8). */
+    public void setRequestBodyBytes(byte[] bytes) {
+        this.requestBodyBytes = bytes;
+        this.requestBody = bytes != null ? new String(bytes, StandardCharsets.UTF_8) : "";
+        this.formattedRequestBody = null;
+    }
+
+    public byte[] getRequestBodyBytes() {
+        return requestBodyBytes;
     }
 
     public Map<String, List<String>> getResponseHeaders() {
@@ -151,9 +169,23 @@ public class RequestLog {
 
     public void setResponseBody(String responseBody) {
         this.responseBody = responseBody != null ? responseBody : "";
+        this.responseBodyBytes = null;
         this.responseSize = this.responseBody.getBytes(StandardCharsets.UTF_8).length;
         this.formattedResponseBody = null;
         this.flags = -1;
+    }
+
+    /** Stores the response body as raw bytes; the String view is derived (best-effort UTF-8). */
+    public void setResponseBodyBytes(byte[] bytes) {
+        this.responseBodyBytes = bytes;
+        this.responseBody = bytes != null ? new String(bytes, StandardCharsets.UTF_8) : "";
+        this.responseSize = bytes != null ? bytes.length : 0;
+        this.formattedResponseBody = null;
+        this.flags = -1;
+    }
+
+    public byte[] getResponseBodyBytes() {
+        return responseBodyBytes;
     }
 
     /** Auto-triage flags ({@link RequestFlags}); computed once and cached. */

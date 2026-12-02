@@ -100,7 +100,7 @@ public class HttpReverseProxyServer implements HttpHandler, AutoCloseable {
             logEntry = new RequestLog("OUT", method, targetUrl);
             logEntry.setRequestHeaders(exchange.getRequestHeaders());
             if (requestBodyBytes.length > 0) {
-                logEntry.setRequestBody(new String(requestBodyBytes, StandardCharsets.UTF_8));
+                logEntry.setRequestBodyBytes(requestBodyBytes);
             }
             if (mrRequest.modified) {
                 logEntry.setMatchReplaceApplied(true);
@@ -153,7 +153,7 @@ public class HttpReverseProxyServer implements HttpHandler, AutoCloseable {
             logEntry.setStatusCode(statusCode);
             logEntry.setResponseHeaders(responseHeaders);
             if (responseBody.length > 0) {
-                logEntry.setResponseBody(new String(responseBody, StandardCharsets.UTF_8));
+                logEntry.setResponseBodyBytes(responseBody);
             }
             RequestLogManager.getInstance().updateLog(logEntry);
 

@@ -23,6 +23,8 @@ public class RepeaterPanel extends JPanel {
 
     private final JTextArea requestHeadersArea;
     private final JTextArea requestBodyArea;
+    private final JTabbedPane requestTabs;
+    private final String originalBody;
 
     private final JLabel responseMeta;
     private final JTextArea responseBodyArea;
@@ -32,6 +34,7 @@ public class RepeaterPanel extends JPanel {
 
     public RepeaterPanel(RequestLog log) {
         this.tabTitle = log.getMethod() + " " + log.getHost();
+        this.originalBody = log.getRequestBody();
         setLayout(new BorderLayout(0, 8));
         setBackground(Theme.BG_DARK);
         setBorder(new EmptyBorder(8, 8, 8, 8));
@@ -71,16 +74,17 @@ public class RepeaterPanel extends JPanel {
         requestHeadersArea.setText(HttpSender.headersToText(log.getRequestHeaders()));
         requestHeadersArea.setCaretPosition(0);
         requestBodyArea = createArea(true);
-        requestBodyArea.setText(log.getRequestBody());
+        // Pretty-print JSON on load so the body is readable; Minify reverts to the exact single line.
+        requestBodyArea.setText(prettyJson(log.getRequestBody()));
         requestBodyArea.setCaretPosition(0);
         UndoSupport.install(requestHeadersArea);
         UndoSupport.install(requestBodyArea);
 
-        JTabbedPane requestTabs = themedTabs();
+        requestTabs = themedTabs();
         requestTabs.addTab("Request Headers", scroll(requestHeadersArea));
         requestTabs.addTab("Request Body", scroll(requestBodyArea));
 
-        JPanel requestPanel = titled("REQUEST", requestTabs);
+        JPanel requestPanel = requestSection(requestTabs);
 
         // --- Response (right) -----------------------------------------------------------
         responseMeta = new JLabel("Not sent yet.");
@@ -210,6 +214,59 @@ public class RepeaterPanel extends JPanel {
         responseHeadersArea.setCaretPosition(0);
     }
 
+    // ---------------------------------------------------------------- JSON formatting
+
+    /** Pretty-prints a JSON body; blank or non-JSON is returned as plain text (never "[Empty Body]"). */
+    private static String prettyJson(String body) {
+        if (body == null || body.isBlank()) {
+            return "";
+        }
+        return BodyFormatter.format(body);
+    }
+
+    /** Reformats the Request Body as indented JSON (undoable with Ctrl+Z). */
+    private void formatBody() {
+        applyToBody(BodyFormatter.format(requestBodyArea.getText()));
+    }
+
+    /** Compacts the Request Body JSON back to a single line (reparses, so key order may change). */
+    private void minifyBody() {
+        applyToBody(BodyFormatter.minify(requestBodyArea.getText()));
+    }
+
+    /** Restores the exact original body as captured (byte-faithful: same keys, order and spacing). */
+    private void rawBody() {
+        applyToBody(originalBody);
+    }
+
+    private void applyToBody(String text) {
+        requestTabs.setSelectedIndex(1); // Request Body tab, so the change is visible
+        if (!text.equals(requestBodyArea.getText())) {
+            requestBodyArea.setText(text);
+            requestBodyArea.setCaretPosition(0);
+        }
+    }
+
+    /** REQUEST section: title on the left, Format/Minify buttons on the right. */
+    private JPanel requestSection(Component content) {
+        JPanel header = new JPanel(new BorderLayout());
+        header.setOpaque(false);
+        header.add(sectionLabel("REQUEST"), BorderLayout.WEST);
+
+        JPanel buttons = new JPanel(new FlowLayout(FlowLayout.RIGHT, 4, 0));
+        buttons.setOpaque(false);
+        buttons.add(RequestDetailPanel.createButton("Format JSON", "Identa o corpo JSON (Request Body)", e -> formatBody()));
+        buttons.add(RequestDetailPanel.createButton("Minify", "Compacta o JSON numa linha (reparseia)", e -> minifyBody()));
+        buttons.add(RequestDetailPanel.createButton("Raw", "Restaura o corpo original exato (mesma ordem/bytes)", e -> rawBody()));
+        header.add(buttons, BorderLayout.EAST);
+
+        JPanel panel = new JPanel(new BorderLayout());
+        panel.setOpaque(false);
+        panel.add(header, BorderLayout.NORTH);
+        panel.add(content, BorderLayout.CENTER);
+        return panel;
+    }
+
     // ---------------------------------------------------------------- styling helpers
 
     private static JTextArea createArea(boolean editable) {
@@ -253,11 +310,4 @@ public class RepeaterPanel extends JPanel {
         return label;
     }
 
-    private static JPanel titled(String title, Component content) {
-        JPanel panel = new JPanel(new BorderLayout());
-        panel.setOpaque(false);
-        panel.add(sectionLabel(title), BorderLayout.NORTH);
-        panel.add(content, BorderLayout.CENTER);
-        return panel;
-    }
 }

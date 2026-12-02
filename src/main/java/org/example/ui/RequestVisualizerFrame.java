@@ -28,7 +28,13 @@ public class RequestVisualizerFrame extends JFrame implements RequestLogManager.
     private final JToggleButton pauseButton;
     private final JCheckBox autoScrollBox;
     private final JCheckBox onlyFlaggedBox;
+    private final JComboBox<String> methodFilterBox;
     private final JLabel statusTextLabel;
+
+    private static final String ALL_METHODS = "Method: all";
+    private static final String[] METHOD_FILTER = {
+            ALL_METHODS, "GET", "POST", "PUT", "PATCH", "DELETE", "HEAD", "OPTIONS"
+    };
 
     /** Waits for typing to stop before re-filtering the table. */
     private final Timer filterDebounce;
@@ -71,6 +77,15 @@ public class RequestVisualizerFrame extends JFrame implements RequestLogManager.
 
         JPanel actionPanel = new JPanel(new FlowLayout(FlowLayout.RIGHT, 8, 0));
         actionPanel.setOpaque(false);
+
+        methodFilterBox = new JComboBox<>(METHOD_FILTER);
+        methodFilterBox.setFont(Theme.UI);
+        methodFilterBox.setBackground(Theme.BG_SELECTED);
+        methodFilterBox.setForeground(Theme.TEXT);
+        methodFilterBox.setFocusable(false);
+        methodFilterBox.setToolTipText("Mostrar apenas requests deste método HTTP");
+        methodFilterBox.addActionListener(e -> applyFilter());
+        actionPanel.add(methodFilterBox);
 
         autoScrollBox = new JCheckBox("Auto-scroll", true);
         autoScrollBox.setOpaque(false);
@@ -260,9 +275,23 @@ public class RequestVisualizerFrame extends JFrame implements RequestLogManager.
         return tableModel.getLog(table.convertRowIndexToModel(viewRow));
     }
 
+    /** The HTTP method chosen in the toolbar combo, or null when "all" is selected. */
+    private String selectedMethod() {
+        int index = methodFilterBox.getSelectedIndex();
+        return index <= 0 ? null : (String) methodFilterBox.getSelectedItem();
+    }
+
     private void applyFilter() {
         Predicate<RequestLog> base = RequestFilter.parse(filterField.getText());
-        filter = onlyFlaggedBox.isSelected() ? base.and(log -> log.getFlags() != 0) : base;
+        if (onlyFlaggedBox.isSelected()) {
+            base = base.and(log -> log.getFlags() != 0);
+        }
+        String method = selectedMethod();
+        if (method != null) {
+            base = base.and(log -> log.getMethod().equalsIgnoreCase(method));
+        }
+        filter = base;
+
         RequestLog selected = getSelectedLog();
         sorter.allRowsChanged();
 
