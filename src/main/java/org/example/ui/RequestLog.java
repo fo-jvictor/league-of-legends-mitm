@@ -39,6 +39,9 @@ public class RequestLog {
     // Auto-triage flags, computed lazily (-1 = not computed yet); reset when the response changes.
     private volatile int flags = -1;
 
+    // True when a Match & Replace rule rewrote this request and/or its response.
+    private volatile boolean matchReplaceApplied = false;
+
     public RequestLog(String direction, String method, String url) {
         this.sequence = SEQUENCE.incrementAndGet();
         this.id = UUID.randomUUID().toString();
@@ -161,6 +164,14 @@ public class RequestLog {
             flags = f;
         }
         return f;
+    }
+
+    public boolean isMatchReplaceApplied() {
+        return matchReplaceApplied;
+    }
+
+    public void setMatchReplaceApplied(boolean matchReplaceApplied) {
+        this.matchReplaceApplied = matchReplaceApplied;
     }
 
     /** Size in bytes of the (decoded) response body, or -1 if there is no response yet. */

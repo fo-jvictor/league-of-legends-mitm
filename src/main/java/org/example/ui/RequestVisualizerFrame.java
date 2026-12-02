@@ -171,6 +171,9 @@ public class RequestVisualizerFrame extends JFrame implements RequestLogManager.
                 e -> columnChooser.buildMenu().show(columnsButton[0], 0, columnsButton[0].getHeight()));
         actionPanel.add(columnsButton[0], 0);
 
+        actionPanel.add(RequestDetailPanel.createButton("Match & Replace", "Regras que reescrevem requests/responses em tempo real",
+                e -> openMatchReplace()), 0);
+
         actionPanel.add(RequestDetailPanel.createButton("Endpoints", "Agrupar requisições por endpoint (com contador)",
                 e -> openEndpoints()), 0);
 
@@ -285,6 +288,17 @@ public class RequestVisualizerFrame extends JFrame implements RequestLogManager.
             repeaterFrame = new RepeaterFrame();
         }
         repeaterFrame.addRequest(log);
+    }
+
+    private MatchReplaceFrame matchReplaceFrame;
+
+    private void openMatchReplace() {
+        if (matchReplaceFrame == null) {
+            matchReplaceFrame = new MatchReplaceFrame();
+        }
+        matchReplaceFrame.setVisible(true);
+        matchReplaceFrame.setExtendedState(matchReplaceFrame.getExtendedState() & ~Frame.ICONIFIED);
+        matchReplaceFrame.toFront();
     }
 
     private EndpointsFrame endpointsFrame;

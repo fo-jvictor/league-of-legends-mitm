@@ -12,6 +12,10 @@ import java.net.URI;
 import java.net.http.HttpClient;
 import java.net.http.HttpResponse;
 import java.nio.charset.StandardCharsets;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Map;
+import java.util.TreeMap;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 
@@ -85,11 +89,21 @@ public class HttpReverseProxyServer implements HttpHandler, AutoCloseable {
 
             byte[] requestBodyBytes = exchange.getRequestBody().readAllBytes();
 
-            // Log to visualizer
+            // Match & Replace: rewrite URL, headers (mutated in place) and body before forwarding.
+            MatchReplaceEngine.Request mrRequest =
+                    new MatchReplaceEngine.Request(targetUrl, exchange.getRequestHeaders(), requestBodyBytes);
+            MatchReplaceEngine.getInstance().applyRequest(mrRequest, targetHost);
+            targetUrl = mrRequest.url;
+            requestBodyBytes = mrRequest.body;
+
+            // Log to visualizer (reflects the request as actually sent, after Match & Replace)
             logEntry = new RequestLog("OUT", method, targetUrl);
             logEntry.setRequestHeaders(exchange.getRequestHeaders());
             if (requestBodyBytes.length > 0) {
                 logEntry.setRequestBody(new String(requestBodyBytes, StandardCharsets.UTF_8));
+            }
+            if (mrRequest.modified) {
+                logEntry.setMatchReplaceApplied(true);
             }
             RequestLogManager.getInstance().addLog(logEntry);
 
@@ -125,9 +139,19 @@ public class HttpReverseProxyServer implements HttpHandler, AutoCloseable {
 
             System.out.println(logPrefix + " Target server responded: " + statusCode);
 
-            // Update log entry with response details
+            // Match & Replace on the response (headers copied into a mutable, case-insensitive map).
+            Map<String, List<String>> responseHeaders = new TreeMap<>(String.CASE_INSENSITIVE_ORDER);
+            response.headers().map().forEach((key, values) -> responseHeaders.put(key, new ArrayList<>(values)));
+            MatchReplaceEngine.Response mrResponse = new MatchReplaceEngine.Response(responseHeaders, responseBody);
+            MatchReplaceEngine.getInstance().applyResponse(mrResponse, targetHost);
+            responseBody = mrResponse.body;
+            if (mrResponse.modified) {
+                logEntry.setMatchReplaceApplied(true);
+            }
+
+            // Update log entry with response details (reflects Match & Replace)
             logEntry.setStatusCode(statusCode);
-            logEntry.setResponseHeaders(response.headers().map());
+            logEntry.setResponseHeaders(responseHeaders);
             if (responseBody.length > 0) {
                 logEntry.setResponseBody(new String(responseBody, StandardCharsets.UTF_8));
             }
@@ -140,8 +164,8 @@ public class HttpReverseProxyServer implements HttpHandler, AutoCloseable {
                 System.out.println(logPrefix + " JSON Response Preview:\n" + preview);
             }
 
-            // Copy response headers back to client
-            response.headers().map().forEach((key, values) -> {
+            // Copy response headers back to client (post Match & Replace)
+            responseHeaders.forEach((key, values) -> {
                 if (HttpProxySupport.isSkippedResponseHeader(key)) {
                     return;
                 }
@@ -171,7 +195,7 @@ public class HttpReverseProxyServer implements HttpHandler, AutoCloseable {
      * Cleans Set-Cookie headers by removing "Domain" and "Secure" directives.
      * This forces the local Riot Client to store cookies for 127.0.0.1 and send them back.
      */
-    private String cleanSetCookieHeader(String val) {
+    static String cleanSetCookieHeader(String val) {
         String[] parts = val.split(";");
         StringBuilder sb = new StringBuilder();
         for (String part : parts) {

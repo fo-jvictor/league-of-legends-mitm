@@ -261,8 +261,17 @@ public class RequestDetailPanel extends JPanel {
         int status = log.getStatusCode();
         statusLabel.setText(status == -1 ? "PENDING" : String.valueOf(status));
         statusLabel.setForeground(Theme.statusColor(status));
-        metaLabel.setText(status == -1 ? "" :
-                Theme.formatDuration(log.getDurationMs()) + "  ·  " + Theme.formatSize(log.getResponseSize()));
+        String meta = status == -1 ? "" :
+                Theme.formatDuration(log.getDurationMs()) + "  ·  " + Theme.formatSize(log.getResponseSize());
+        if (log.isMatchReplaceApplied()) {
+            meta = (meta.isEmpty() ? "" : meta + "  ·  ") + "✎ Match & Replace";
+            metaLabel.setForeground(Theme.ORANGE);
+            metaLabel.setToolTipText("Esta requisição foi modificada por uma regra de Match & Replace");
+        } else {
+            metaLabel.setForeground(Theme.TEXT_MUTED);
+            metaLabel.setToolTipText(null);
+        }
+        metaLabel.setText(meta);
 
         showBody(responseBodyArea, log, true);
         showBody(requestBodyArea, log, false);
