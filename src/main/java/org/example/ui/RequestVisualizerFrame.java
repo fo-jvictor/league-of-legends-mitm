@@ -28,13 +28,16 @@ public class RequestVisualizerFrame extends JFrame implements RequestLogManager.
     private final JToggleButton pauseButton;
     private final JCheckBox autoScrollBox;
     private final JCheckBox onlyFlaggedBox;
-    private final JComboBox<String> methodFilterBox;
+    private final JButton methodFilterButton;
     private final JLabel statusTextLabel;
 
-    private static final String ALL_METHODS = "Method: all";
-    private static final String[] METHOD_FILTER = {
-            ALL_METHODS, "GET", "POST", "PUT", "PATCH", "DELETE", "HEAD", "OPTIONS"
+    private static final String[] HTTP_METHODS = {
+            "GET", "POST", "PUT", "PATCH", "DELETE", "HEAD", "OPTIONS"
     };
+
+    /** Methods selected in the toolbar (empty = all methods pass). */
+    private final java.util.Set<String> selectedMethods = new java.util.LinkedHashSet<>();
+    private final Settings settings = Settings.getInstance();
 
     /** Waits for typing to stop before re-filtering the table. */
     private final Timer filterDebounce;
@@ -78,30 +81,35 @@ public class RequestVisualizerFrame extends JFrame implements RequestLogManager.
         JPanel actionPanel = new JPanel(new FlowLayout(FlowLayout.RIGHT, 8, 0));
         actionPanel.setOpaque(false);
 
-        methodFilterBox = new JComboBox<>(METHOD_FILTER);
-        methodFilterBox.setFont(Theme.UI);
-        methodFilterBox.setBackground(Theme.BG_SELECTED);
-        methodFilterBox.setForeground(Theme.TEXT);
-        methodFilterBox.setFocusable(false);
-        methodFilterBox.setToolTipText("Mostrar apenas requests deste método HTTP");
-        methodFilterBox.addActionListener(e -> applyFilter());
-        actionPanel.add(methodFilterBox);
+        selectedMethods.addAll(settings.getMethods());
+        methodFilterButton = RequestDetailPanel.createButton("Method ▾",
+                "Mostrar apenas requests destes métodos HTTP (pode escolher vários)",
+                e -> {
+                    Component src = (Component) e.getSource();
+                    buildMethodMenu().show(src, 0, src.getHeight());
+                });
+        updateMethodButton();
+        actionPanel.add(methodFilterButton);
 
-        autoScrollBox = new JCheckBox("Auto-scroll", true);
+        autoScrollBox = new JCheckBox("Auto-scroll", settings.isAutoScroll());
         autoScrollBox.setOpaque(false);
         autoScrollBox.setForeground(Theme.TEXT);
         autoScrollBox.setFont(Theme.UI);
         autoScrollBox.setFocusPainted(false);
         autoScrollBox.setToolTipText("Scroll to new requests as they arrive");
+        autoScrollBox.addActionListener(e -> settings.setAutoScroll(autoScrollBox.isSelected()));
         actionPanel.add(autoScrollBox);
 
-        onlyFlaggedBox = new JCheckBox("Only flagged", false);
+        onlyFlaggedBox = new JCheckBox("Only flagged", settings.isOnlyFlagged());
         onlyFlaggedBox.setOpaque(false);
         onlyFlaggedBox.setForeground(Theme.TEXT);
         onlyFlaggedBox.setFont(Theme.UI);
         onlyFlaggedBox.setFocusPainted(false);
         onlyFlaggedBox.setToolTipText("Show only requests with an auto-triage flag (A/C/T/#)");
-        onlyFlaggedBox.addActionListener(e -> applyFilter());
+        onlyFlaggedBox.addActionListener(e -> {
+            settings.setOnlyFlagged(onlyFlaggedBox.isSelected());
+            applyFilter();
+        });
         actionPanel.add(onlyFlaggedBox);
 
         pauseButton = new JToggleButton("Pause");
@@ -164,6 +172,8 @@ public class RequestVisualizerFrame extends JFrame implements RequestLogManager.
 
         // Column visibility: right-click the header or use the "Columns" button
         ColumnChooser columnChooser = new ColumnChooser(table);
+        columnChooser.applyHidden(settings.getHiddenColumns());
+        columnChooser.setOnChange(() -> settings.setHiddenColumns(columnChooser.hiddenModelIndices()));
         header.addMouseListener(new MouseAdapter() {
             @Override
             public void mousePressed(MouseEvent e) {
@@ -264,7 +274,7 @@ public class RequestVisualizerFrame extends JFrame implements RequestLogManager.
         // Subscribe to log events and load what was captured before the window opened
         RequestLogManager.getInstance().addListener(this);
         tableModel.setAll(RequestLogManager.getInstance().getLogs());
-        updateStatusLabel();
+        applyFilter(); // reflect any restored method / only-flagged settings
     }
 
     // ------------------------------------------------------------------ helpers
@@ -275,10 +285,42 @@ public class RequestVisualizerFrame extends JFrame implements RequestLogManager.
         return tableModel.getLog(table.convertRowIndexToModel(viewRow));
     }
 
-    /** The HTTP method chosen in the toolbar combo, or null when "all" is selected. */
-    private String selectedMethod() {
-        int index = methodFilterBox.getSelectedIndex();
-        return index <= 0 ? null : (String) methodFilterBox.getSelectedItem();
+    /** Builds the multi-select method menu fresh each time it opens. */
+    private JPopupMenu buildMethodMenu() {
+        JPopupMenu menu = new JPopupMenu();
+        for (String method : HTTP_METHODS) {
+            JCheckBoxMenuItem item = new JCheckBoxMenuItem(method, selectedMethods.contains(method));
+            item.addActionListener(e -> {
+                if (item.isSelected()) {
+                    selectedMethods.add(method);
+                } else {
+                    selectedMethods.remove(method);
+                }
+                settings.setMethods(selectedMethods);
+                updateMethodButton();
+                applyFilter();
+            });
+            menu.add(item);
+        }
+        menu.addSeparator();
+        JMenuItem all = new JMenuItem("Todos (limpar seleção)");
+        all.setEnabled(!selectedMethods.isEmpty());
+        all.addActionListener(e -> {
+            selectedMethods.clear();
+            settings.setMethods(selectedMethods);
+            updateMethodButton();
+            applyFilter();
+        });
+        menu.add(all);
+        return menu;
+    }
+
+    private void updateMethodButton() {
+        if (selectedMethods.isEmpty()) {
+            methodFilterButton.setText("Method ▾");
+        } else {
+            methodFilterButton.setText("Method: " + String.join(",", selectedMethods) + " ▾");
+        }
     }
 
     private void applyFilter() {
@@ -286,9 +328,11 @@ public class RequestVisualizerFrame extends JFrame implements RequestLogManager.
         if (onlyFlaggedBox.isSelected()) {
             base = base.and(log -> log.getFlags() != 0);
         }
-        String method = selectedMethod();
-        if (method != null) {
-            base = base.and(log -> log.getMethod().equalsIgnoreCase(method));
+        if (!selectedMethods.isEmpty()) {
+            base = base.and(log -> {
+                String m = log.getMethod();
+                return m != null && selectedMethods.contains(m.toUpperCase());
+            });
         }
         filter = base;
 

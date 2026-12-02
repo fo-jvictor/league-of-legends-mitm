@@ -6,6 +6,9 @@ import javax.swing.JPopupMenu;
 import javax.swing.JTable;
 import javax.swing.table.TableColumn;
 import javax.swing.table.TableColumnModel;
+import java.util.ArrayList;
+import java.util.Collection;
+import java.util.List;
 
 /**
  * Lets the user hide/show table columns. Hidden columns are removed from the column model
@@ -16,6 +19,8 @@ final class ColumnChooser {
     private final JTable table;
     /** Every column, indexed by model index, captured before anything is hidden. */
     private final TableColumn[] allColumns;
+    /** Notified whenever visibility changes, so the choice can be persisted. */
+    private Runnable onChange = () -> {};
 
     ColumnChooser(JTable table) {
         this.table = table;
@@ -24,6 +29,38 @@ final class ColumnChooser {
         for (int i = 0; i < model.getColumnCount(); i++) {
             TableColumn column = model.getColumn(i);
             allColumns[column.getModelIndex()] = column;
+        }
+    }
+
+    void setOnChange(Runnable onChange) {
+        this.onChange = onChange != null ? onChange : () -> {};
+    }
+
+    int columnCount() {
+        return allColumns.length;
+    }
+
+    /** Model indices of the columns currently hidden. */
+    List<Integer> hiddenModelIndices() {
+        List<Integer> hidden = new ArrayList<>();
+        for (int i = 0; i < allColumns.length; i++) {
+            if (!isVisible(i)) {
+                hidden.add(i);
+            }
+        }
+        return hidden;
+    }
+
+    /** Applies a saved set of hidden columns: hides those, shows the rest, without firing onChange. */
+    void applyHidden(Collection<Integer> hidden) {
+        Runnable saved = onChange;
+        onChange = () -> {}; // don't persist while restoring
+        try {
+            for (int i = 0; i < allColumns.length; i++) {
+                setVisible(i, !hidden.contains(i));
+            }
+        } finally {
+            onChange = saved;
         }
     }
 
@@ -46,6 +83,7 @@ final class ColumnChooser {
         if (!visible) {
             if (visibleCount() <= 1) return; // always keep at least one column
             model.removeColumn(allColumns[modelIndex]);
+            onChange.run();
             return;
         }
 
@@ -56,6 +94,7 @@ final class ColumnChooser {
             if (model.getColumn(i).getModelIndex() < modelIndex) target = i + 1;
         }
         model.moveColumn(model.getColumnCount() - 1, target);
+        onChange.run();
     }
 
     /** Shows every column again in the default order. */
@@ -67,6 +106,7 @@ final class ColumnChooser {
         for (TableColumn column : allColumns) {
             model.addColumn(column);
         }
+        onChange.run();
     }
 
     /** Builds a fresh menu reflecting the current state (call it each time the menu opens). */
