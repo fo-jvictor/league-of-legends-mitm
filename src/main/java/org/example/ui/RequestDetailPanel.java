@@ -138,6 +138,7 @@ public class RequestDetailPanel extends JPanel {
         styleInput(searchField);
         searchField.setToolTipText("Enter = next, Shift+Enter = previous, Esc = close");
         searchField.getDocument().addDocumentListener(SimpleDocumentListener.of(this::runSearch));
+        UndoSupport.install(searchField);
 
         searchCountLabel = new JLabel(" ");
         searchCountLabel.setForeground(Theme.TEXT_MUTED);

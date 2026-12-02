@@ -2,6 +2,7 @@ package org.example.ui;
 
 import javax.swing.*;
 import javax.swing.border.EmptyBorder;
+import javax.swing.text.JTextComponent;
 import java.awt.*;
 import java.awt.event.InputEvent;
 import java.awt.event.KeyEvent;
@@ -50,6 +51,13 @@ public class RepeaterPanel extends JPanel {
         urlField.setFont(Theme.MONO);
         urlField.setCaretPosition(0);
 
+        // Enable undo/redo (Ctrl+Z / Ctrl+Y) on the editable fields. Install AFTER the initial
+        // text above, so the first undo reverts the user's edits, not the preloaded value.
+        UndoSupport.install(urlField);
+        if (methodBox.getEditor().getEditorComponent() instanceof JTextComponent methodEditor) {
+            UndoSupport.install(methodEditor);
+        }
+
         sendButton = RequestDetailPanel.createButton("Send  ▶", "Send this request (Ctrl+Enter)", e -> send());
         sendButton.setFont(Theme.UI_BOLD);
 
@@ -65,6 +73,8 @@ public class RepeaterPanel extends JPanel {
         requestBodyArea = createArea(true);
         requestBodyArea.setText(log.getRequestBody());
         requestBodyArea.setCaretPosition(0);
+        UndoSupport.install(requestHeadersArea);
+        UndoSupport.install(requestBodyArea);
 
         JTabbedPane requestTabs = themedTabs();
         requestTabs.addTab("Request Headers", scroll(requestHeadersArea));

@@ -10,17 +10,16 @@ Estado das features e backlog, com foco em bug bounty nos serviços da Riot. Atu
 - GUI: tabela ordenável com duração/tamanho, filtro avançado (`host:`/`path:`/`method:`/`status:` + texto livre), busca Ctrl+F no corpo, menu de copiar (URL/cURL/body/headers), pausar captura, auto-scroll, mostrar/ocultar colunas, host em destaque + URL com quebra.
 - **Repeater:** reenviar requisição editada (método/URL/headers/body), sem seguir redirects, com gzip e quebra de linha. Abas fecháveis.
 - **Triagem (destaque):** coluna "Flags" marca automaticamente requests com auth (`A`), `Set-Cookie` (`C`), token/JWT (`T`) e IDs/UUID (`#`); filtro `flag:auth|cookie|token|id|any|none` e checkbox "Only flagged". Lógica em `ui/RequestFlags`.
+- **Triagem (dedup):** janela **Endpoints** (botão na toolbar) agrega por endpoint normalizado (método + host + path com UUID/número → `{id}`) com contador, status/flags; duplo-clique filtra a janela principal naquele endpoint. Classes `ui/EndpointKey`, `ui/EndpointTableModel`, `ui/EndpointsFrame`.
 
 ## Próximas (ordem sugerida para bug bounty)
 
-1. **Triagem — deduplicar** (parte restante): agrupar requests por endpoint (host+método+path normalizado, com UUID/número virando `{id}`) com contador, para colapsar os N requests iguais numa linha. (A parte de destaque já está pronta, acima.)
-2. **Match & Replace** — regras no proxy em tempo real (ex.: trocar `summonerId: X`→`Y`, remover um header) para testar IDOR/authz em escala sem editar um a um.
-3. **Busca e histórico no Repeater** — Ctrl+F na resposta; histórico de envios por aba.
-4. **Breakpoints / interceptar** — pausar request/resposta que casa com regra, editar e liberar.
-5. **Escopo (scope)** — lista de hosts in-scope do programa; fora do escopo fica cinza ou não é capturado.
-6. **Salvar/carregar sessão** — exportar/importar captura (HAR ou JSON) para análise posterior e evidência de report.
-7. **Mapa de endpoints** — árvore host → path → método da superfície de ataque.
-8. **Aba de conexões TCP** — metadados dos túneis LCDS (baixa prioridade: conteúdo é binário/TLS).
+1. **Match & Replace** — regras no proxy em tempo real (ex.: trocar `summonerId: X`→`Y`, remover um header) para testar IDOR/authz em escala sem editar um a um.
+2. **Busca e histórico no Repeater** — Ctrl+F na resposta; histórico de envios por aba.
+3. **Breakpoints / interceptar** — pausar request/resposta que casa com regra, editar e liberar.
+4. **Escopo (scope)** — lista de hosts in-scope do programa; fora do escopo fica cinza ou não é capturado.
+5. **Salvar/carregar sessão** — exportar/importar captura (HAR ou JSON) para análise posterior e evidência de report.
+6. **Aba de conexões TCP** — metadados dos túneis LCDS (baixa prioridade: conteúdo é binário/TLS).
 
 ## Dívidas técnicas
 

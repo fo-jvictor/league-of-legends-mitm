@@ -72,6 +72,35 @@ public final class RequestFlags {
         return list;
     }
 
+    /** Colored letters for the flags as a Swing HTML snippet (fixed, safe content). Empty if no flags. */
+    public static String html(int flags) {
+        List<Marker> markers = markers(flags);
+        if (markers.isEmpty()) {
+            return "";
+        }
+        StringBuilder sb = new StringBuilder("<html>");
+        for (int i = 0; i < markers.size(); i++) {
+            Marker m = markers.get(i);
+            if (i > 0) sb.append("&nbsp;");
+            sb.append("<b><font color='").append(Theme.hex(m.color())).append("'>")
+                    .append(m.letter()).append("</font></b>");
+        }
+        return sb.append("</html>").toString();
+    }
+
+    /** Multi-line description of the flags for a tooltip, or null if no flags. */
+    public static String tooltip(int flags) {
+        List<Marker> markers = markers(flags);
+        if (markers.isEmpty()) {
+            return null;
+        }
+        StringBuilder sb = new StringBuilder("<html>");
+        for (Marker m : markers) {
+            sb.append("<b>").append(m.letter()).append("</b> ").append(m.description()).append("<br>");
+        }
+        return sb.append("</html>").toString();
+    }
+
     public static int fromName(String name) {
         return switch (name.toLowerCase()) {
             case "auth" -> AUTH;

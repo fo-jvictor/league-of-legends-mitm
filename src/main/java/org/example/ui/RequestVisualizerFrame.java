@@ -64,6 +64,7 @@ public class RequestVisualizerFrame extends JFrame implements RequestLogManager.
         filterField = new JTextField();
         RequestDetailPanel.styleInput(filterField);
         filterField.setToolTipText(RequestFilter.HELP);
+        UndoSupport.install(filterField);
         filterPanel.add(filterLabel, BorderLayout.WEST);
         filterPanel.add(filterField, BorderLayout.CENTER);
         toolbarPanel.add(filterPanel, BorderLayout.CENTER);
@@ -169,6 +170,9 @@ public class RequestVisualizerFrame extends JFrame implements RequestLogManager.
         columnsButton[0] = RequestDetailPanel.createButton("Columns ▾", "Show / hide table columns",
                 e -> columnChooser.buildMenu().show(columnsButton[0], 0, columnsButton[0].getHeight()));
         actionPanel.add(columnsButton[0], 0);
+
+        actionPanel.add(RequestDetailPanel.createButton("Endpoints", "Agrupar requisições por endpoint (com contador)",
+                e -> openEndpoints()), 0);
 
         JScrollPane tableScroll = new JScrollPane(table);
         tableScroll.setBorder(BorderFactory.createMatteBorder(0, 0, 0, 1, Theme.BORDER));
@@ -281,6 +285,28 @@ public class RequestVisualizerFrame extends JFrame implements RequestLogManager.
             repeaterFrame = new RepeaterFrame();
         }
         repeaterFrame.addRequest(log);
+    }
+
+    private EndpointsFrame endpointsFrame;
+
+    private void openEndpoints() {
+        if (endpointsFrame == null) {
+            endpointsFrame = new EndpointsFrame(this::focusEndpoint);
+        }
+        endpointsFrame.setVisible(true);
+        endpointsFrame.setExtendedState(endpointsFrame.getExtendedState() & ~Frame.ICONIFIED);
+        endpointsFrame.toFront();
+    }
+
+    /** Called when an endpoint is double-clicked: narrows the main table to it and comes forward. */
+    private void focusEndpoint(EndpointKey key) {
+        String text = "method:" + key.method().toLowerCase()
+                + " host:" + key.host()
+                + " " + key.staticPrefix();
+        filterField.setText(text.trim());
+        applyFilter();
+        toFront();
+        requestFocus();
     }
 
     private void updateStatusLabel() {
