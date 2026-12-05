@@ -1,105 +1,105 @@
-# Arquitetura
+# Architecture
 
-Detalhe do fluxo e das classes. Leia quando for mexer nos proxies, no yaml ou no ciclo de vida. Visão curta: `../CLAUDE.md`.
+Flow and class details. Read this when you're going to touch the proxies, the yaml, or the lifecycle. Short overview: `../CLAUDE.md`.
 
-## Pacotes
+## Packages
 
 ```
 org.example
-├── Main                      # ponto de entrada e orquestração
+├── Main                      # entry point and orchestration
 ├── launcher/
-│   └── RiotClientLauncher    # mata e relança os processos Riot/League
+│   └── RiotClientLauncher    # kills and relaunches the Riot/League processes
 ├── resolver/
-│   └── RiotInstallationResolver  # localiza system.yaml e RiotClientServices.exe
+│   └── RiotInstallationResolver  # locates system.yaml and RiotClientServices.exe
 ├── yaml/
-│   └── SystemYamlManager     # backup, reescrita e restauração do system.yaml
+│   └── SystemYamlManager     # backup, rewrite and restore of system.yaml
 ├── lifecycle/
-│   └── ProxyLifecycleManager # singleton: dono de todos os servidores
+│   └── ProxyLifecycleManager # singleton: owner of all servers
 ├── proxy/
-│   ├── ConfigProxyServer     # proxy HTTP do clientconfig (porta 21123)
-│   ├── HttpReverseProxyServer# proxy HTTP reverso dinâmico (1 por host)
-│   ├── HttpProxySupport      # plumbing HTTP compartilhado (headers, gzip, envio)
-│   ├── UrlRewriter           # acha URLs, sobe proxies locais e substitui
-│   ├── AuthLog              # flag --debug-auth (off por padrão) + mascaramento de tokens no stdout
-│   ├── MatchReplaceRule      # uma regra de reescrita (request/response)
-│   ├── MatchReplaceEngine    # singleton: regras + aplicação no proxy
-│   ├── TunnelProxyServer     # túnel TCP cru (LCDS/RTMP)
-│   └── TunnelConnectionHandler # pipe bidirecional de uma conexão TCP
-└── ui/                       # ver seção "UI"
+│   ├── ConfigProxyServer     # clientconfig HTTP proxy (port 21123)
+│   ├── HttpReverseProxyServer# dynamic HTTP reverse proxy (1 per host)
+│   ├── HttpProxySupport      # shared HTTP plumbing (headers, gzip, sending)
+│   ├── UrlRewriter           # finds URLs, starts local proxies and substitutes
+│   ├── AuthLog              # --debug-auth flag (off by default) + token masking on stdout
+│   ├── MatchReplaceRule      # one rewrite rule (request/response)
+│   ├── MatchReplaceEngine    # singleton: rules + application in the proxy
+│   ├── TunnelProxyServer     # raw TCP tunnel (LCDS/RTMP)
+│   └── TunnelConnectionHandler # bidirectional pipe of one TCP connection
+└── ui/                       # see the "UI" section
 ```
 
-## Recuperação (`Main --restore`)
+## Recovery (`Main --restore`)
 
-- `java org.example.Main --restore` (ou `-restore`/`restore`) resolve o `system.yaml`, chama `SystemYamlManager.restore()` e sai — **sem** subir proxies, GUI ou relançar o cliente. É a saída quando o app foi morto à força (taskkill/crash) e o `system.yaml` ficou apontando para portas locais. Atalho: `restore-system-yaml.bat` na raiz.
-- Rede de segurança redundante: a reescrita normal (`rewrite()`) também restaura um `system.yaml.backup` obsoleto antes de reescrever.
+- `java org.example.Main --restore` (or `-restore`/`restore`) resolves `system.yaml`, calls `SystemYamlManager.restore()` and exits — **without** starting proxies, the GUI, or relaunching the client. It's the way out when the app was force-killed (taskkill/crash) and `system.yaml` was left pointing at local ports. Shortcut: `restore-system-yaml.bat` at the root.
+- Redundant safety net: the normal rewrite (`rewrite()`) also restores a stale `system.yaml.backup` before rewriting.
 
-## Testes (`src/test/java`, JUnit 5)
+## Tests (`src/test/java`, JUnit 5)
 
-- `yaml/SystemYamlManagerTest` — rewrite redireciona LCDS e cria backup; restore volta ao original e apaga o backup; rewrite recupera de um yaml modificado obsoleto. Usa `@TempDir` e yaml só com hosts excluídos (não sobe proxies reais).
-- `proxy/HttpReverseProxyServerTest` — `cleanSetCookieHeader` (agora `static` de pacote) remove só `Domain=`/`Secure`.
-- `proxy/AuthLogTest` — mascaramento: JWT e campos sensíveis (password/token) redigidos, headers `Authorization`/`Cookie` redigidos, headers normais intactos, flag off por padrão.
-- `proxy/UrlRewriterTest` — `isExcluded` (CDN/estáticos vs. APIs reais) e `rewriteUrls` deixa URLs excluídas intactas.
-- `ui/RequestFilterTest` — DSL do filtro (`host:`/`path:`/`method:`/`status:`/`flag:`, texto livre, negação, AND).
-- `ui/HarExporterTest` — exporta request/response, base64 de corpo binário, e request pendente (status 0).
-- `ui/SessionLoggerTest` — a linha do log espelha as colunas da tabela (método/status/host/path/flags) e o estado pendente.
-- Rodam no IntelliJ ou `mvn test` (surefire).
+- `yaml/SystemYamlManagerTest` — rewrite redirects LCDS and creates a backup; restore returns to the original and deletes the backup; rewrite recovers from a stale modified yaml. Uses `@TempDir` and a yaml with excluded hosts only (doesn't start real proxies).
+- `proxy/HttpReverseProxyServerTest` — `cleanSetCookieHeader` (now package `static`) strips only `Domain=`/`Secure`.
+- `proxy/AuthLogTest` — masking: JWT and sensitive fields (password/token) redacted, `Authorization`/`Cookie` headers redacted, normal headers intact, flag off by default.
+- `proxy/UrlRewriterTest` — `isExcluded` (CDN/static vs. real APIs) and `rewriteUrls` leaves excluded URLs intact.
+- `ui/RequestFilterTest` — filter DSL (`host:`/`path:`/`method:`/`status:`/`flag:`, free text, negation, AND).
+- `ui/HarExporterTest` — exports request/response, base64 of a binary body, and a pending request (status 0).
+- `ui/SessionLoggerTest` — the log line mirrors the table columns (method/status/host/path/flags) and the pending state.
+- Run in IntelliJ or `mvn test` (surefire).
 
-## Fluxo de inicialização (`Main`)
+## Startup flow (`Main`)
 
-1. `RiotInstallationResolver.resolveSystemYaml()` acha o `system.yaml` (via metadados da Riot em `ALLUSERSPROFILE`, com fallback por drives C:–F:).
-2. `SystemYamlManager` faz backup (`system.yaml.backup`) e **reescreve**:
-   - Troca blocos `lcds:` → `lcds_host: 127.0.0.1` e `lcds_port:` por uma porta local sequencial (base `21110`), guardando `portaLocal → (relayHost, remotePort)`. O `relayHost` vira `feapp.<região>.lol.pvp.net`.
-   - `UrlRewriter.rewriteUrls` substitui cada URL http(s) por `http://127.0.0.1:<porta>` de um proxy reverso dinâmico (respeitando a lista de exclusões).
-3. `ProxyLifecycleManager.initialize(yaml)` cria o singleton.
-4. `startConfigProxy(21123)` sobe o `ConfigProxyServer`.
-5. `startTunnelProxies()` sobe um `TunnelProxyServer` por entrada do mapa de portas LCDS.
-6. GUI Swing (`RequestVisualizerFrame`) é aberta.
-7. `RiotClientLauncher.launch(21123)` mata os processos Riot/League e relança `RiotClientServices.exe` com `--client-config-url=http://127.0.0.1:21123` e `--launch-product=league_of_legends`.
-8. Espera `exit`/`quit` no stdin; se não houver console, aguarda indefinidamente (fechar a janela encerra).
-9. Shutdown hook + `finally` chamam `ProxyLifecycleManager.close()`, que fecha tudo e **restaura o `system.yaml`**.
+1. `RiotInstallationResolver.resolveSystemYaml()` finds `system.yaml` (via Riot metadata in `ALLUSERSPROFILE`, with a fallback across drives C:–F:).
+2. `SystemYamlManager` makes a backup (`system.yaml.backup`) and **rewrites**:
+   - Swaps `lcds:` blocks → `lcds_host: 127.0.0.1` and `lcds_port:` for a sequential local port (base `21110`), storing `localPort → (relayHost, remotePort)`. The `relayHost` becomes `feapp.<region>.lol.pvp.net`.
+   - `UrlRewriter.rewriteUrls` replaces each http(s) URL with `http://127.0.0.1:<port>` of a dynamic reverse proxy (respecting the exclusion list).
+3. `ProxyLifecycleManager.initialize(yaml)` creates the singleton.
+4. `startConfigProxy(21123)` starts the `ConfigProxyServer`.
+5. `startTunnelProxies()` starts one `TunnelProxyServer` per entry in the LCDS port map.
+6. The Swing GUI (`RequestVisualizerFrame`) is opened.
+7. `RiotClientLauncher.launch(21123)` kills the Riot/League processes and relaunches `RiotClientServices.exe` with `--client-config-url=http://127.0.0.1:21123` and `--launch-product=league_of_legends`.
+8. Waits for `exit`/`quit` on stdin; if there's no console, waits indefinitely (closing the window ends it).
+9. The shutdown hook + `finally` call `ProxyLifecycleManager.close()`, which closes everything and **restores `system.yaml`**.
 
-## ConfigProxyServer (porta 21123)
+## ConfigProxyServer (port 21123)
 
-- Encaminha cada requisição para `https://clientconfig.rpg.riotgames.com` + path.
-- Se a resposta for JSON: `modifyConfigJson` percorre recursivamente (objetos e arrays) e remapeia chaves `*lcds_host`/`*lcds_port` para o túnel local; depois `UrlRewriter.rewriteUrls` troca todas as URLs restantes por proxies locais.
-- Usa `HttpProxySupport` para montar o request upstream, descomprimir gzip e enviar a resposta.
+- Forwards each request to `https://clientconfig.rpg.riotgames.com` + path.
+- If the response is JSON: `modifyConfigJson` walks it recursively (objects and arrays) and remaps `*lcds_host`/`*lcds_port` keys to the local tunnel; then `UrlRewriter.rewriteUrls` swaps all remaining URLs for local proxies.
+- Uses `HttpProxySupport` to build the upstream request, decompress gzip, and send the response.
 
-## HttpReverseProxyServer (dinâmico, 1 por host)
+## HttpReverseProxyServer (dynamic, 1 per host)
 
-- Criado sob demanda por `ProxyLifecycleManager.getOrCreateProxyPort(hostUrl)` na porta `0` (SO escolhe uma livre; sem corrida de check-then-bind).
-- Força **HTTP/1.1** para casar com o cliente.
-- `cleanSetCookieHeader` remove `Domain=` e `Secure` dos `Set-Cookie`, para o cliente guardar o cookie em `127.0.0.1` e reenviar.
-- Debug de auth: quando o host contém `authenticate` **e** a flag `--debug-auth` está ligada, imprime headers de entrada/saída e o corpo — **mascarados** por `proxy/AuthLog` (tokens/senhas redigidos). Desligado por padrão. O preview de resposta JSON é sempre mascarado. Ver CLAUDE.md.
-- **Match & Replace:** antes de encaminhar, chama `MatchReplaceEngine.applyRequest` (reescreve `targetUrl`, muta os headers do `exchange` e o corpo); depois do `decodeBody`, copia os headers da resposta para um mapa case-insensitive e chama `applyResponse` (reescreve headers/corpo). O log registra o que foi **de fato** enviado/recebido e marca `RequestLog.matchReplaceApplied` quando alguma regra atuou.
+- Created on demand by `ProxyLifecycleManager.getOrCreateProxyPort(hostUrl)` on port `0` (the OS picks a free one; no check-then-bind race).
+- Forces **HTTP/1.1** to match the client.
+- `cleanSetCookieHeader` strips `Domain=` and `Secure` from `Set-Cookie`, so the client stores the cookie under `127.0.0.1` and resends it.
+- Auth debug: when the host contains `authenticate` **and** the `--debug-auth` flag is on, it prints inbound/outbound headers and the body — **masked** by `proxy/AuthLog` (tokens/passwords redacted). Off by default. The JSON response preview is always masked. See CLAUDE.md.
+- **Match & Replace:** before forwarding, it calls `MatchReplaceEngine.applyRequest` (rewrites `targetUrl`, mutates the `exchange` headers and the body); after `decodeBody`, it copies the response headers into a case-insensitive map and calls `applyResponse` (rewrites headers/body). The log records what was **actually** sent/received and marks `RequestLog.matchReplaceApplied` when a rule acted.
 
-## HttpProxySupport (compartilhado)
+## HttpProxySupport (shared)
 
-- `buildUpstreamRequest`: copia headers do cliente exceto os restritos pelo `HttpClient` (`host`, `content-length`, `connection`, `expect`, `upgrade`, hop-by-hop) e os de encoding; força `Accept-Encoding: gzip`.
-- `decodeBody`: descomprime gzip.
-- `sendResponse`: usa `-1` (sem corpo) para HEAD/204/304/1xx/corpo vazio — `0` significaria "chunked".
-- `isSkippedResponseHeader`: remove `content-length`/`transfer-encoding`/`content-encoding`/`connection`/`keep-alive` e pseudo-headers `:`.
-- `sendBadGateway`: 502 tolerante a headers já enviados.
+- `buildUpstreamRequest`: copies client headers except those restricted by `HttpClient` (`host`, `content-length`, `connection`, `expect`, `upgrade`, hop-by-hop) and the encoding ones; forces `Accept-Encoding: gzip`.
+- `decodeBody`: decompresses gzip.
+- `sendResponse`: uses `-1` (no body) for HEAD/204/304/1xx/empty body — `0` would mean "chunked".
+- `isSkippedResponseHeader`: strips `content-length`/`transfer-encoding`/`content-encoding`/`connection`/`keep-alive` and `:` pseudo-headers.
+- `sendBadGateway`: 502 tolerant of already-sent headers.
 
 ## UrlRewriter
 
-- Regex acha `https?://...`; `EXCLUDED` lista hosts que não devem ser proxiados (CDN, youtube, vivox, páginas de suporte/legais, etc.).
-- Para cada URL não-excluída, pega/cria um proxy local e substitui pela URL `127.0.0.1:<porta>`.
+- A regex finds `https?://...`; `EXCLUDED` lists hosts that must not be proxied (CDN, youtube, vivox, support/legal pages, etc.).
+- For each non-excluded URL, it gets/creates a local proxy and substitutes the `127.0.0.1:<port>` URL.
 
-## Túnel TCP (LCDS/RTMP)
+## TCP tunnel (LCDS/RTMP)
 
-- `TunnelProxyServer` escuta em `127.0.0.1:<portaLocal>`; para cada conexão aceita, cria um `TunnelConnectionHandler` que **conecta ao host remoto dentro do handler** (com timeout de 10s), então o `accept()` nunca trava por um remoto lento.
-- Porta remota vem do `lcds_port` do yaml (padrão `2099`).
-- `TunnelConnectionHandler` faz pipe bidirecional em virtual threads, com half-close (`shutdownOutput`) ao fim de cada direção; registra o primeiro pacote (detecta handshake TLS). Handlers se auto-removem do set ao fechar.
+- `TunnelProxyServer` listens on `127.0.0.1:<localPort>`; for each accepted connection it creates a `TunnelConnectionHandler` that **connects to the remote host inside the handler** (with a 10s timeout), so `accept()` is never blocked by a slow remote.
+- The remote port comes from the yaml's `lcds_port` (default `2099`).
+- `TunnelConnectionHandler` does a bidirectional pipe on virtual threads, with half-close (`shutdownOutput`) at the end of each direction. Handlers remove themselves from the set when they close.
 
 ## UI (`org.example.ui`)
 
-- **Modelo/eventos:** `RequestLog` (uma requisição; campos mutáveis `volatile` pois são escritos pelos proxies e lidos pela EDT; guarda o corpo como **bytes crus** via `setRequest/ResponseBodyBytes` além da String UTF-8 best-effort, para decodificar corpos binários sem perder dados), `RequestLogManager` (singleton pub/sub, máx. 1000 logs, suporta pausa).
-- **Janela principal:** `RequestVisualizerFrame` — tabela (`RequestTableModel` + `RequestTableCellRenderer`), filtro com debounce via `RequestFilter` (DSL `host:`/`path:`/`method:`/`status:`, texto livre busca em URL/headers/corpos, `-` nega), `ColumnChooser` (mostrar/ocultar/resetar colunas; notifica `onChange` para persistir), botão **"Method ▾"** com menu multi-seleção de métodos HTTP (`Set<String>` vazio = todos; combina com o filtro de texto via AND), botão **"Auth ▾"** com menu multi-seleção para isolar o fluxo de login/token — categorias (origem do Bearer ledge = `login-queue`+`session/create`, tokens/JWT, headers de auth, Set-Cookie, host de login/RSO, entitlements) combinam com **OU** entre si e são ANDadas ao resto; `authMatcher` mapeia cada categoria para flags/host, sem tocar no campo de texto, menu de contexto (Send to Repeater, copiar URL/cURL/body/headers), pausar e auto-scroll.
-- **Preferências (`Settings`):** persiste as últimas configurações da toolbar — colunas ocultas, auto-scroll, only-flagged e métodos selecionados — num `settings.properties` em `~/.league-of-legends-mitm/`. Singleton `getInstance()` (gancho de teste `useForTests(File)`); cada setter grava na hora e todo I/O é best-effort (falha não quebra a UI). O frame carrega no boot e assina as mudanças (checkboxes, menu de método, `ColumnChooser.setOnChange`).
-- **Detalhe:** `RequestDetailPanel` — host em destaque + URL com quebra de linha, abas de corpo/headers, busca Ctrl+F com destaque, formatação de corpo em cache (médios formatados em background). Cada aba (response body, request body, headers) tem um botão flutuante **⧉** no canto superior direito (`copyableArea`/`createCopyButton`) que copia o conteúdo **completo** (via `fullBody`, não o texto truncado da exibição) para o clipboard, com feedback "✓". **Corpos grandes:** acima de ~1 MB não são pretty-printed (estoura CPU/memória) e a exibição é **truncada** em ~200 KB (`MAX_RENDER_CHARS`) — o layout do `JTextArea` roda na EDT e travaria o app inteiro; o conteúdo completo sai pelo "Copy response/request body" do menu de contexto. **Corpos binários** (protobuf, comprimidos, telemetria): `BodyDecoder.isBinary` detecta e `BodyDecoder.decode` tenta gzip/zlib/deflate (recursivo) e protobuf sem schema (`ProtobufDecoder` — campo/tipo/valor, aninhado), caindo em hex dump; a exibição ganha um banner `⬢ corpo binário — <tipo>` indicando o que foi decodificado.
-- **Repeater:** `HttpSender` (envia 1 request editado; **não segue redirects**; descarta e reporta headers restritos; decodifica gzip), `RepeaterPanel` (editar método/URL/headers/body e ver resposta; quebra de linha ligada; corpo JSON é **pretty-printed ao carregar**, com botões **Format JSON** / **Minify** / **Raw** — este último restaura o corpo original exato, já que `org.json` reordena chaves), `RepeaterFrame` (abas fecháveis).
-- **Triagem (destaque):** `RequestFlags` calcula flags de bug bounty por requisição (AUTH/COOKIE/TOKEN/ID) a partir de headers, URL e corpos; `RequestLog.getFlags()` cacheia (invalida ao chegar a resposta). A coluna "Flags" renderiza letras coloridas (`RequestFlags.html/tooltip`, conteúdo fixo e seguro), e `RequestFilter` aceita `flag:...`.
-- **Triagem (dedup):** `EndpointKey` normaliza o path (UUID/número/hex longo → `{id}`, query descartada) e define a identidade de um endpoint; `EndpointTableModel` agrega por `EndpointKey` (contador, último status, flags OR); `EndpointsFrame` é uma janela que escuta o log ao vivo e, no duplo-clique, pede à janela principal para filtrar (`method:`/`host:`/prefixo estático).
-- **Match & Replace:** `proxy/MatchReplaceRule` é uma regra (alvo REQUEST/RESPONSE × URL/HEADER/BODY, match literal/regex, filtro por host, `enabled` volátil, Pattern compilado sob demanda); `proxy/MatchReplaceEngine` é o singleton que guarda as regras (`CopyOnWriteArrayList`, pub/sub) e as aplica no `HttpReverseProxyServer`. UI: `ui/MatchReplaceFrame` (add/edit/remover/ordenar; ordem = ordem de aplicação), `MatchReplaceTableModel`, `MatchReplaceCellRenderer`, `MatchReplaceRuleDialog`.
-- **Logs / exportação:** `SessionLogger` (singleton) escuta o `RequestLogManager` e grava **uma linha por request concluído** num .txt por sessão em `~/.league-of-legends-mitm/logs/mitm-log-<timestamp>.txt`, espelhando a tabela (hora · método · status · host/path · duração · tamanho · flags); escrita sincronizada e com flush por linha (sobrevive a kill), dedup por id, iniciado em `Main`. `HarExporter` exporta tudo que foi capturado como **HAR 1.2** (botão **"Export HAR"** na toolbar → `JFileChooser` → escrita em background): request/response com headers e corpos (corpos binários em base64 via `content.encoding`), reimportável no Burp/DevTools e útil como evidência de report.
-- **Apoio:** `Theme` (cores/fontes/formatação, `hex()`), `CurlBuilder`, `BodyFormatter`, `BodyDecoder` (detecção de binário + gzip/zlib/deflate + hex dump), `ProtobufDecoder` (protobuf sem schema), `SimpleDocumentListener`, `UndoSupport` (instala undo/redo — Ctrl+Z / Ctrl+Y / Ctrl+Shift+Z — em campos editáveis; Swing não tem undo por padrão; agrupa edições próximas no tempo para um Ctrl+Z desfazer a rajada inteira; instalar **depois** do `setText` inicial).
+- **Model/events:** `RequestLog` (one request; mutable fields are `volatile` since they're written by the proxies and read by the EDT; stores the body as **raw bytes** via `setRequest/ResponseBodyBytes` in addition to the best-effort UTF-8 String, to decode binary bodies without losing data), `RequestLogManager` (pub/sub singleton, max 1000 logs, supports pause).
+- **Main window:** `RequestVisualizerFrame` — table (`RequestTableModel` + `RequestTableCellRenderer`), debounced filter via `RequestFilter` (DSL `host:`/`path:`/`method:`/`status:`, free text searches URL/headers/bodies, `-` negates), `ColumnChooser` (show/hide/reset columns; fires `onChange` to persist), a **"Method ▾"** button with a multi-select menu of HTTP methods (empty `Set<String>` = all; combined with the text filter via AND), an **"Auth ▾"** button with a multi-select menu to isolate the login/token flow — categories (ledge Bearer origin = `login-queue`+`session/create`, tokens/JWT, auth headers, Set-Cookie, login/RSO host, entitlements) combine with **OR** among themselves and are ANDed with the rest; `authMatcher` maps each category to flags/host, without touching the text field, a context menu (Send to Repeater, copy URL/cURL/body/headers), pause and auto-scroll.
+- **Preferences (`Settings`):** persists the last toolbar settings — hidden columns, auto-scroll, only-flagged and selected methods — in a `settings.properties` under `~/.league-of-legends-mitm/`. Singleton `getInstance()` (test hook `useForTests(File)`); each setter writes immediately and all I/O is best-effort (a failure doesn't break the UI). The frame loads at boot and subscribes to the changes (checkboxes, method menu, `ColumnChooser.setOnChange`).
+- **Detail:** `RequestDetailPanel` — host highlighted + wrapped URL, body/headers tabs, Ctrl+F search with highlighting, cached body formatting (medium ones formatted in the background). Each tab (response body, request body, headers) has a floating **⧉** button in the top-right corner (`copyableArea`/`createCopyButton`) that copies the **full** content (via `fullBody`, not the truncated displayed text) to the clipboard, with a "✓" feedback. **Large bodies:** above ~1 MB they're not pretty-printed (blows CPU/memory) and the display is **truncated** at ~200 KB (`MAX_RENDER_CHARS`) — the `JTextArea` layout runs on the EDT and would freeze the whole app; the full content is available via the context menu's "Copy response/request body". **Binary bodies** (protobuf, compressed, telemetry): `BodyDecoder.isBinary` detects them and `BodyDecoder.decode` tries gzip/zlib/deflate (recursive) and schema-less protobuf (`ProtobufDecoder` — field/type/value, nested), falling back to a hex dump; the display gets a `⬢ binary body — <type>` banner indicating what was decoded.
+- **Repeater:** `HttpSender` (sends 1 edited request; **does not follow redirects**; drops and reports restricted headers; decodes gzip), `RepeaterPanel` (edit method/URL/headers/body and view the response; line wrap on; JSON body is **pretty-printed on load**, with **Format JSON** / **Minify** / **Raw** buttons — the last restores the exact original body, since `org.json` reorders keys), `RepeaterFrame` (closable tabs).
+- **Triage (highlighting):** `RequestFlags` computes bug-bounty flags per request (AUTH/COOKIE/TOKEN/ID) from headers, URL and bodies; `RequestLog.getFlags()` caches them (invalidated when the response arrives). The "Flags" column renders colored letters (`RequestFlags.html/tooltip`, fixed and safe content), and `RequestFilter` accepts `flag:...`.
+- **Triage (dedup):** `EndpointKey` normalizes the path (UUID/number/long hex → `{id}`, query discarded) and defines an endpoint's identity; `EndpointTableModel` aggregates by `EndpointKey` (counter, last status, OR'd flags); `EndpointsFrame` is a window that listens to the live log and, on double-click, asks the main window to filter (`method:`/`host:`/static prefix).
+- **Match & Replace:** `proxy/MatchReplaceRule` is a rule (target REQUEST/RESPONSE × URL/HEADER/BODY, literal/regex match, host filter, volatile `enabled`, Pattern compiled on demand); `proxy/MatchReplaceEngine` is the singleton that holds the rules (`CopyOnWriteArrayList`, pub/sub) and applies them in `HttpReverseProxyServer`. UI: `ui/MatchReplaceFrame` (add/edit/remove/reorder; order = application order), `MatchReplaceTableModel`, `MatchReplaceCellRenderer`, `MatchReplaceRuleDialog`.
+- **Logs / export:** `SessionLogger` (singleton) listens to `RequestLogManager` and writes **one line per completed request** in a per-session .txt under `~/.league-of-legends-mitm/logs/mitm-log-<timestamp>.txt`, mirroring the table (time · method · status · host/path · duration · size · flags); writes are synchronized and flushed per line (survives a kill), deduped by id, started in `Main`. `HarExporter` exports everything captured as **HAR 1.2** (**"Export HAR"** toolbar button → `JFileChooser` → background write): request/response with headers and bodies (binary bodies as base64 via `content.encoding`), re-importable in Burp/DevTools and useful as report evidence.
+- **Support:** `Theme` (colors/fonts/formatting, `hex()`), `CurlBuilder`, `BodyFormatter`, `BodyDecoder` (binary detection + gzip/zlib/deflate + hex dump), `ProtobufDecoder` (schema-less protobuf), `SimpleDocumentListener`, `UndoSupport` (installs undo/redo — Ctrl+Z / Ctrl+Y / Ctrl+Shift+Z — on editable fields; Swing has no undo by default; groups edits close in time so a single Ctrl+Z undoes the whole burst; install it **after** the initial `setText`).
