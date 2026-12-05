@@ -29,14 +29,27 @@ public class RequestVisualizerFrame extends JFrame implements RequestLogManager.
     private final JCheckBox autoScrollBox;
     private final JCheckBox onlyFlaggedBox;
     private final JButton methodFilterButton;
+    private final JButton authFilterButton;
     private final JLabel statusTextLabel;
 
     private static final String[] HTTP_METHODS = {
             "GET", "POST", "PUT", "PATCH", "DELETE", "HEAD", "OPTIONS"
     };
 
+    /** Auth-filter categories: {key, rótulo do menu}. Keys ligam a {@link #authMatcher}. */
+    private static final String[][] AUTH_CATEGORIES = {
+            {"ledge-jwt", "Origem do Bearer ledge (login-queue + session/create)"},
+            {"token", "Tokens / JWT"},
+            {"auth", "Headers de auth enviados"},
+            {"cookie", "Set-Cookie na resposta"},
+            {"host:auth", "Host de login / RSO"},
+            {"host:entitlements", "Entitlements"},
+    };
+
     /** Methods selected in the toolbar (empty = all methods pass). */
     private final java.util.Set<String> selectedMethods = new java.util.LinkedHashSet<>();
+    /** Auth categories selected (empty = no auth filtering); combined with OR, then AND with the rest. */
+    private final java.util.Set<String> selectedAuth = new java.util.LinkedHashSet<>();
     private final Settings settings = Settings.getInstance();
 
     /** Waits for typing to stop before re-filtering the table. */
@@ -202,6 +215,17 @@ public class RequestVisualizerFrame extends JFrame implements RequestLogManager.
         actionPanel.add(RequestDetailPanel.createButton("Endpoints", "Agrupar requisições por endpoint (com contador)",
                 e -> openEndpoints()), 0);
 
+        actionPanel.add(RequestDetailPanel.createButton("Export HAR", "Exportar tudo que foi capturado em .har (headers+body; reimportável no Burp/DevTools)",
+                e -> exportHar()), 0);
+
+        authFilterButton = RequestDetailPanel.createButton("Auth ▾",
+                "Isolar requisições de login / token (RSO) — pode marcar várias (OU entre elas)",
+                e -> {
+                    Component src = (Component) e.getSource();
+                    buildAuthMenu().show(src, 0, src.getHeight());
+                });
+        actionPanel.add(authFilterButton, 0);
+
         JScrollPane tableScroll = new JScrollPane(table);
         tableScroll.setBorder(BorderFactory.createMatteBorder(0, 0, 0, 1, Theme.BORDER));
         tableScroll.getViewport().setBackground(Theme.BG_DARKEST);
@@ -315,6 +339,69 @@ public class RequestVisualizerFrame extends JFrame implements RequestLogManager.
         return menu;
     }
 
+    /**
+     * Multi-select menu that narrows the table to login / token traffic (RSO auth flow).
+     * Categories combine with OR (any selected category matches); the result is ANDed with the
+     * text filter, only-flagged and method filters. Independent of the filter box (doesn't overwrite it).
+     */
+    private JPopupMenu buildAuthMenu() {
+        JPopupMenu menu = new JPopupMenu();
+        for (String[] category : AUTH_CATEGORIES) {
+            String key = category[0];
+            JCheckBoxMenuItem item = new JCheckBoxMenuItem(category[1], selectedAuth.contains(key));
+            item.addActionListener(e -> {
+                if (item.isSelected()) {
+                    selectedAuth.add(key);
+                } else {
+                    selectedAuth.remove(key);
+                }
+                updateAuthButton();
+                applyFilter();
+            });
+            menu.add(item);
+        }
+        menu.addSeparator();
+        JMenuItem clear = new JMenuItem("Limpar seleção");
+        clear.setEnabled(!selectedAuth.isEmpty());
+        clear.addActionListener(e -> {
+            selectedAuth.clear();
+            updateAuthButton();
+            applyFilter();
+        });
+        menu.add(clear);
+        return menu;
+    }
+
+    private void updateAuthButton() {
+        if (selectedAuth.isEmpty()) {
+            authFilterButton.setText("Auth ▾");
+        } else {
+            authFilterButton.setText("Auth: " + String.join(",", selectedAuth) + " ▾");
+        }
+    }
+
+    /** Predicate for one auth category key (see {@link #AUTH_CATEGORIES}). */
+    private static Predicate<RequestLog> authMatcher(String key) {
+        return switch (key) {
+            // The calls that mint the Bearer used by ledge/SGP endpoints:
+            // login-queue → login-queue token, session/create → session token (the ledge Bearer, in its response).
+            case "ledge-jwt" -> log -> {
+                String p = log.getPath();
+                return p != null && (p.contains("/session-external/") || p.contains("/login-queue/"));
+            };
+            case "token" -> log -> (log.getFlags() & RequestFlags.TOKEN) != 0;
+            case "auth" -> log -> (log.getFlags() & RequestFlags.AUTH) != 0;
+            case "cookie" -> log -> (log.getFlags() & RequestFlags.COOKIE) != 0;
+            case "host:auth" -> log -> containsIgnoreCase(log.getHost(), "auth");
+            case "host:entitlements" -> log -> containsIgnoreCase(log.getHost(), "entitlements");
+            default -> log -> true;
+        };
+    }
+
+    private static boolean containsIgnoreCase(String haystack, String needle) {
+        return haystack != null && haystack.toLowerCase().contains(needle);
+    }
+
     private void updateMethodButton() {
         if (selectedMethods.isEmpty()) {
             methodFilterButton.setText("Method ▾");
@@ -333,6 +420,14 @@ public class RequestVisualizerFrame extends JFrame implements RequestLogManager.
                 String m = log.getMethod();
                 return m != null && selectedMethods.contains(m.toUpperCase());
             });
+        }
+        if (!selectedAuth.isEmpty()) {
+            Predicate<RequestLog> authPred = null;
+            for (String key : selectedAuth) {
+                Predicate<RequestLog> m = authMatcher(key);
+                authPred = (authPred == null) ? m : authPred.or(m);
+            }
+            base = base.and(authPred);
         }
         filter = base;
 
@@ -394,6 +489,59 @@ public class RequestVisualizerFrame extends JFrame implements RequestLogManager.
         applyFilter();
         toFront();
         requestFocus();
+    }
+
+    /** Exports every captured request to a HAR file chosen by the user (runs off the EDT). */
+    private void exportHar() {
+        java.util.List<RequestLog> logs = RequestLogManager.getInstance().getLogs();
+        if (logs.isEmpty()) {
+            JOptionPane.showMessageDialog(this, "Nada capturado para exportar.",
+                    "Export HAR", JOptionPane.INFORMATION_MESSAGE);
+            return;
+        }
+
+        java.io.File dir = SessionLogger.logsDir();
+        java.io.File startDir = dir.isDirectory() ? dir : new java.io.File(System.getProperty("user.home"));
+        String stamp = new java.text.SimpleDateFormat("yyyy-MM-dd_HH-mm-ss").format(new java.util.Date());
+
+        JFileChooser chooser = new JFileChooser(startDir);
+        chooser.setDialogTitle("Exportar captura como HAR");
+        chooser.setSelectedFile(new java.io.File(startDir, "mitm-capture-" + stamp + ".har"));
+        if (chooser.showSaveDialog(this) != JFileChooser.APPROVE_OPTION) {
+            return;
+        }
+        java.io.File chosen = chooser.getSelectedFile();
+        if (!chosen.getName().toLowerCase().endsWith(".har")) {
+            chosen = new java.io.File(chosen.getParentFile(), chosen.getName() + ".har");
+        }
+
+        final java.io.File target = chosen;
+        new SwingWorker<Void, Void>() {
+            private Exception error;
+
+            @Override
+            protected Void doInBackground() {
+                try {
+                    HarExporter.export(target, logs);
+                } catch (Exception e) {
+                    error = e;
+                }
+                return null;
+            }
+
+            @Override
+            protected void done() {
+                if (error != null) {
+                    JOptionPane.showMessageDialog(RequestVisualizerFrame.this,
+                            "Falha ao exportar: " + error.getMessage(),
+                            "Export HAR", JOptionPane.ERROR_MESSAGE);
+                } else {
+                    JOptionPane.showMessageDialog(RequestVisualizerFrame.this,
+                            logs.size() + " requisições exportadas para:\n" + target.getAbsolutePath(),
+                            "Export HAR", JOptionPane.INFORMATION_MESSAGE);
+                }
+            }
+        }.execute();
     }
 
     private void updateStatusLabel() {

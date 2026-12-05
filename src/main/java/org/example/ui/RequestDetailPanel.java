@@ -6,7 +6,10 @@ import javax.swing.text.BadLocationException;
 import javax.swing.text.DefaultHighlighter;
 import javax.swing.text.Highlighter;
 import java.awt.*;
+import java.awt.datatransfer.StringSelection;
 import java.awt.event.ActionEvent;
+import java.awt.event.ComponentAdapter;
+import java.awt.event.ComponentEvent;
 import java.awt.event.InputEvent;
 import java.awt.event.KeyEvent;
 import java.awt.geom.Rectangle2D;
@@ -16,6 +19,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
+import java.util.function.Supplier;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
@@ -123,9 +127,10 @@ public class RequestDetailPanel extends JPanel {
         responseBodyArea = createTextArea();
         headersArea = createTextArea();
 
-        tabbedPane.addTab("Response Body", createScrollPane(responseBodyArea));
-        tabbedPane.addTab("Request Body", createScrollPane(requestBodyArea));
-        tabbedPane.addTab("Headers & Metadata", createScrollPane(headersArea));
+        tabbedPane.addTab("Response Body", copyableArea(responseBodyArea, () -> fullBody(current, true)));
+        tabbedPane.addTab("Request Body", copyableArea(requestBodyArea, () -> fullBody(current, false)));
+        tabbedPane.addTab("Headers & Metadata",
+                copyableArea(headersArea, () -> current == null ? "" : buildHeadersText(current)));
 
         add(tabbedPane, BorderLayout.CENTER);
 
@@ -191,6 +196,78 @@ public class RequestDetailPanel extends JPanel {
         JScrollPane scroll = new JScrollPane(area);
         scroll.setBorder(BorderFactory.createLineBorder(Theme.BORDER, 1));
         return scroll;
+    }
+
+    /**
+     * Wraps a text area's scroll pane and floats a small "copy" button in the top-right corner.
+     * The button copies the <em>full</em> content from {@code contentSupplier} — not the truncated
+     * on-screen text — so huge bodies still copy whole.
+     */
+    private JComponent copyableArea(JTextArea area, Supplier<String> contentSupplier) {
+        JScrollPane scroll = createScrollPane(area);
+        JButton copyButton = createCopyButton(contentSupplier);
+
+        JLayeredPane layer = new JLayeredPane();
+        layer.setLayout(null);
+        layer.add(scroll, JLayeredPane.DEFAULT_LAYER);
+        layer.add(copyButton, JLayeredPane.PALETTE_LAYER);
+        layer.addComponentListener(new ComponentAdapter() {
+            @Override
+            public void componentResized(ComponentEvent e) {
+                Dimension size = layer.getSize();
+                scroll.setBounds(0, 0, size.width, size.height);
+                Dimension pref = copyButton.getPreferredSize();
+                int gutter = 18; // keep clear of a vertical scrollbar
+                copyButton.setBounds(size.width - pref.width - gutter, 8, pref.width, pref.height);
+            }
+        });
+        return layer;
+    }
+
+    /** The little clipboard button (⧉) that copies content to the system clipboard with brief feedback. */
+    private JButton createCopyButton(Supplier<String> contentSupplier) {
+        JButton button = new JButton("⧉");
+        button.setToolTipText("Copiar todo o conteúdo");
+        button.setFocusPainted(false);
+        button.setBackground(Theme.BG_SELECTED);
+        button.setForeground(Theme.TEXT);
+        button.setFont(new Font("SansSerif", Font.PLAIN, 13));
+        button.setMargin(new Insets(2, 6, 2, 6));
+        button.setBorder(BorderFactory.createCompoundBorder(
+                BorderFactory.createLineBorder(Theme.BORDER_LIGHT, 1),
+                BorderFactory.createEmptyBorder(1, 5, 1, 5)));
+        button.setCursor(Cursor.getPredefinedCursor(Cursor.HAND_CURSOR));
+        button.addActionListener(e -> {
+            String content = contentSupplier.get();
+            Toolkit.getDefaultToolkit().getSystemClipboard()
+                    .setContents(new StringSelection(content == null ? "" : content), null);
+            button.setText("✓");
+            button.setToolTipText("Copiado!");
+            Timer reset = new Timer(900, ev -> {
+                button.setText("⧉");
+                button.setToolTipText("Copiar todo o conteúdo");
+            });
+            reset.setRepeats(false);
+            reset.start();
+        });
+        return button;
+    }
+
+    /** The full (untruncated) content currently shown for a body: cached format, decoded binary, or raw. */
+    private String fullBody(RequestLog log, boolean response) {
+        if (log == null) {
+            return "";
+        }
+        String cached = response ? log.getFormattedResponseBody() : log.getFormattedRequestBody();
+        if (cached != null) {
+            return cached;
+        }
+        byte[] bytes = response ? log.getResponseBodyBytes() : log.getRequestBodyBytes();
+        if (bytes != null && bytes.length > 0 && BodyDecoder.isBinary(bytes)) {
+            return renderBinary(bytes);
+        }
+        String raw = response ? log.getResponseBody() : log.getRequestBody();
+        return raw == null ? "" : raw;
     }
 
     static void styleInput(JTextField field) {
@@ -383,7 +460,7 @@ public class RequestDetailPanel extends JPanel {
             int hidden = text.length() - MAX_RENDER_CHARS;
             String notice = "\n\n──────── corpo truncado na exibição ────────\n"
                     + Theme.formatSize(hidden) + " ocultos de " + Theme.formatSize(text.length())
-                    + ". Botão direito na linha → Copy response/request body para o conteúdo completo.";
+                    + ". Use o botão ⧉ (canto superior direito) para copiar o conteúdo completo.";
             setTextIfChanged(area, text.substring(0, MAX_RENDER_CHARS) + notice);
         } else {
             setTextIfChanged(area, text);
@@ -468,8 +545,11 @@ public class RequestDetailPanel extends JPanel {
     }
 
     private JTextArea activeArea() {
-        JScrollPane scroll = (JScrollPane) tabbedPane.getSelectedComponent();
-        return (JTextArea) scroll.getViewport().getView();
+        return switch (tabbedPane.getSelectedIndex()) {
+            case 0 -> responseBodyArea;
+            case 1 -> requestBodyArea;
+            default -> headersArea;
+        };
     }
 
     private void clearHighlights() {
