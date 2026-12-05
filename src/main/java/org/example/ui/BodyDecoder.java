@@ -87,7 +87,7 @@ final class BodyDecoder {
     private static Result wrapDecompressed(String algo, byte[] out) {
         if (!isBinary(out)) {
             String text = new String(out, StandardCharsets.UTF_8);
-            String kind = text.stripLeading().startsWith("{") || text.stripLeading().startsWith("[") ? "JSON" : "texto";
+            String kind = text.stripLeading().startsWith("{") || text.stripLeading().startsWith("[") ? "JSON" : "text";
             return new Result(algo + " → " + kind, BodyFormatter.format(text));
         }
         Result inner = decode(out); // could be protobuf inside gzip, etc.

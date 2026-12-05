@@ -67,8 +67,8 @@ public final class SessionLogger implements RequestLogManager.RequestLogListener
             }
             logFile = new File(dir, "mitm-log-" + FILE_STAMP.format(now()) + ".txt");
             writer = Files.newBufferedWriter(logFile.toPath(), StandardCharsets.UTF_8);
-            writer.write("# league-of-legends-mitm — log de sessão iniciado em " + new java.util.Date() + "\n");
-            writer.write("# hora     #seq  método status host/path · duração · tamanho · flags\n\n");
+            writer.write("# league-of-legends-mitm — session log started at " + new java.util.Date() + "\n");
+            writer.write("# time     #seq  method status host/path · duration · size · flags\n\n");
             writer.flush();
             RequestLogManager.getInstance().addListener(this);
             Runtime.getRuntime().addShutdownHook(new Thread(this::close, "SessionLogger-Close"));
@@ -103,7 +103,7 @@ public final class SessionLogger implements RequestLogManager.RequestLogListener
     @Override
     public void onLogsCleared() {
         written.clear();
-        append("──────── log limpo ────────\n");
+        append("──────── log cleared ────────\n");
     }
 
     private synchronized void append(String text) {

@@ -36,13 +36,13 @@ public class RequestVisualizerFrame extends JFrame implements RequestLogManager.
             "GET", "POST", "PUT", "PATCH", "DELETE", "HEAD", "OPTIONS"
     };
 
-    /** Auth-filter categories: {key, rótulo do menu}. Keys ligam a {@link #authMatcher}. */
+    /** Auth-filter categories: {key, menu label}. Keys map to {@link #authMatcher}. */
     private static final String[][] AUTH_CATEGORIES = {
-            {"ledge-jwt", "Origem do Bearer ledge (login-queue + session/create)"},
+            {"ledge-jwt", "Ledge Bearer origin (login-queue + session/create)"},
             {"token", "Tokens / JWT"},
-            {"auth", "Headers de auth enviados"},
-            {"cookie", "Set-Cookie na resposta"},
-            {"host:auth", "Host de login / RSO"},
+            {"auth", "Auth headers sent"},
+            {"cookie", "Set-Cookie in response"},
+            {"host:auth", "Login / RSO host"},
             {"host:entitlements", "Entitlements"},
     };
 
@@ -96,7 +96,7 @@ public class RequestVisualizerFrame extends JFrame implements RequestLogManager.
 
         selectedMethods.addAll(settings.getMethods());
         methodFilterButton = RequestDetailPanel.createButton("Method ▾",
-                "Mostrar apenas requests destes métodos HTTP (pode escolher vários)",
+                "Show only requests with these HTTP methods (you can pick several)",
                 e -> {
                     Component src = (Component) e.getSource();
                     buildMethodMenu().show(src, 0, src.getHeight());
@@ -209,17 +209,17 @@ public class RequestVisualizerFrame extends JFrame implements RequestLogManager.
                 e -> columnChooser.buildMenu().show(columnsButton[0], 0, columnsButton[0].getHeight()));
         actionPanel.add(columnsButton[0], 0);
 
-        actionPanel.add(RequestDetailPanel.createButton("Match & Replace", "Regras que reescrevem requests/responses em tempo real",
+        actionPanel.add(RequestDetailPanel.createButton("Match & Replace", "Rules that rewrite requests/responses in real time",
                 e -> openMatchReplace()), 0);
 
-        actionPanel.add(RequestDetailPanel.createButton("Endpoints", "Agrupar requisições por endpoint (com contador)",
+        actionPanel.add(RequestDetailPanel.createButton("Endpoints", "Group requests by endpoint (with a counter)",
                 e -> openEndpoints()), 0);
 
-        actionPanel.add(RequestDetailPanel.createButton("Export HAR", "Exportar tudo que foi capturado em .har (headers+body; reimportável no Burp/DevTools)",
+        actionPanel.add(RequestDetailPanel.createButton("Export HAR", "Export everything captured as .har (headers+body; re-importable in Burp/DevTools)",
                 e -> exportHar()), 0);
 
         authFilterButton = RequestDetailPanel.createButton("Auth ▾",
-                "Isolar requisições de login / token (RSO) — pode marcar várias (OU entre elas)",
+                "Isolate login / token (RSO) requests — you can select several (OR'd together)",
                 e -> {
                     Component src = (Component) e.getSource();
                     buildAuthMenu().show(src, 0, src.getHeight());
@@ -327,7 +327,7 @@ public class RequestVisualizerFrame extends JFrame implements RequestLogManager.
             menu.add(item);
         }
         menu.addSeparator();
-        JMenuItem all = new JMenuItem("Todos (limpar seleção)");
+        JMenuItem all = new JMenuItem("All (clear selection)");
         all.setEnabled(!selectedMethods.isEmpty());
         all.addActionListener(e -> {
             selectedMethods.clear();
@@ -361,7 +361,7 @@ public class RequestVisualizerFrame extends JFrame implements RequestLogManager.
             menu.add(item);
         }
         menu.addSeparator();
-        JMenuItem clear = new JMenuItem("Limpar seleção");
+        JMenuItem clear = new JMenuItem("Clear selection");
         clear.setEnabled(!selectedAuth.isEmpty());
         clear.addActionListener(e -> {
             selectedAuth.clear();
@@ -495,7 +495,7 @@ public class RequestVisualizerFrame extends JFrame implements RequestLogManager.
     private void exportHar() {
         java.util.List<RequestLog> logs = RequestLogManager.getInstance().getLogs();
         if (logs.isEmpty()) {
-            JOptionPane.showMessageDialog(this, "Nada capturado para exportar.",
+            JOptionPane.showMessageDialog(this, "Nothing captured to export.",
                     "Export HAR", JOptionPane.INFORMATION_MESSAGE);
             return;
         }
@@ -505,7 +505,7 @@ public class RequestVisualizerFrame extends JFrame implements RequestLogManager.
         String stamp = new java.text.SimpleDateFormat("yyyy-MM-dd_HH-mm-ss").format(new java.util.Date());
 
         JFileChooser chooser = new JFileChooser(startDir);
-        chooser.setDialogTitle("Exportar captura como HAR");
+        chooser.setDialogTitle("Export capture as HAR");
         chooser.setSelectedFile(new java.io.File(startDir, "mitm-capture-" + stamp + ".har"));
         if (chooser.showSaveDialog(this) != JFileChooser.APPROVE_OPTION) {
             return;
@@ -533,11 +533,11 @@ public class RequestVisualizerFrame extends JFrame implements RequestLogManager.
             protected void done() {
                 if (error != null) {
                     JOptionPane.showMessageDialog(RequestVisualizerFrame.this,
-                            "Falha ao exportar: " + error.getMessage(),
+                            "Export failed: " + error.getMessage(),
                             "Export HAR", JOptionPane.ERROR_MESSAGE);
                 } else {
                     JOptionPane.showMessageDialog(RequestVisualizerFrame.this,
-                            logs.size() + " requisições exportadas para:\n" + target.getAbsolutePath(),
+                            logs.size() + " requests exported to:\n" + target.getAbsolutePath(),
                             "Export HAR", JOptionPane.INFORMATION_MESSAGE);
                 }
             }

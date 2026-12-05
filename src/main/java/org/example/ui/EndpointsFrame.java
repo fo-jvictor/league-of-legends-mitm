@@ -32,8 +32,8 @@ public class EndpointsFrame extends JFrame implements RequestLogManager.RequestL
         content.setBackground(Theme.BG_DARK);
         setContentPane(content);
 
-        JLabel help = new JLabel("Requisições agrupadas por endpoint (UUID/número viram {id}). "
-                + "Duplo-clique filtra a janela principal.");
+        JLabel help = new JLabel("Requests grouped by endpoint (UUID/number become {id}). "
+                + "Double-click filters the main window.");
         help.setForeground(Theme.TEXT_MUTED);
         help.setFont(Theme.UI);
         help.setBorder(new EmptyBorder(8, 10, 8, 10));

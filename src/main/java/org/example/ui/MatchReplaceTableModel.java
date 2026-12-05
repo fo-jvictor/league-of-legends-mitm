@@ -60,7 +60,7 @@ class MatchReplaceTableModel extends AbstractTableModel {
         return switch (column) {
             case COL_ENABLED -> rule.isEnabled();
             case COL_TARGET -> rule.getTarget().label();
-            case COL_HOST -> rule.getHost().isEmpty() ? "(todos)" : rule.getHost();
+            case COL_HOST -> rule.getHost().isEmpty() ? "(all)" : rule.getHost();
             case COL_MATCH -> rule.getA() + (rule.getTarget().isHeader() ? "" : (rule.isRegex() ? "  [regex]" : ""));
             case COL_REPLACE -> rule.getTarget().isHeader() && rule.getB().isEmpty() ? "(remover header)" : rule.getB();
             default -> "";

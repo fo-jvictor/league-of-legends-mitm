@@ -255,9 +255,9 @@ public class RepeaterPanel extends JPanel {
 
         JPanel buttons = new JPanel(new FlowLayout(FlowLayout.RIGHT, 4, 0));
         buttons.setOpaque(false);
-        buttons.add(RequestDetailPanel.createButton("Format JSON", "Identa o corpo JSON (Request Body)", e -> formatBody()));
-        buttons.add(RequestDetailPanel.createButton("Minify", "Compacta o JSON numa linha (reparseia)", e -> minifyBody()));
-        buttons.add(RequestDetailPanel.createButton("Raw", "Restaura o corpo original exato (mesma ordem/bytes)", e -> rawBody()));
+        buttons.add(RequestDetailPanel.createButton("Format JSON", "Indent the JSON body (Request Body)", e -> formatBody()));
+        buttons.add(RequestDetailPanel.createButton("Minify", "Compact the JSON onto one line (reparses)", e -> minifyBody()));
+        buttons.add(RequestDetailPanel.createButton("Raw", "Restore the exact original body (same order/bytes)", e -> rawBody()));
         header.add(buttons, BorderLayout.EAST);
 
         JPanel panel = new JPanel(new BorderLayout());

@@ -16,8 +16,8 @@ final class MatchReplaceRuleDialog {
         JTextField hostField = new JTextField(20);
         JTextField matchField = new JTextField(24);
         JTextField replaceField = new JTextField(24);
-        JCheckBox regexBox = new JCheckBox("Match é regex (permite grupos $1, $2… na substituição)");
-        JCheckBox enabledBox = new JCheckBox("Ativa", true);
+        JCheckBox regexBox = new JCheckBox("Match is regex (allows $1, $2… groups in the replacement)");
+        JCheckBox enabledBox = new JCheckBox("Enabled", true);
 
         regexBox.setOpaque(false);
         enabledBox.setOpaque(false);
@@ -40,12 +40,12 @@ final class MatchReplaceRuleDialog {
         Runnable syncLabels = () -> {
             MatchReplaceRule.Target target = (MatchReplaceRule.Target) targetBox.getSelectedItem();
             boolean header = target != null && target.isHeader();
-            matchLabel.setText(header ? "Nome do header:" : "Match:");
-            replaceLabel.setText(header ? "Valor (vazio = remover):" : "Replace:");
+            matchLabel.setText(header ? "Header name:" : "Match:");
+            replaceLabel.setText(header ? "Value (empty = remove):" : "Replace:");
             regexBox.setEnabled(!header);
             hint.setText(header
-                    ? "Header: define o valor do header; deixe o valor vazio para remover o header."
-                    : "URL/Body: substitui todas as ocorrências de Match por Replace.");
+                    ? "Header: sets the header value; leave the value empty to remove the header."
+                    : "URL/Body: replaces every occurrence of Match with Replace.");
         };
         targetBox.addActionListener(e -> syncLabels.run());
         syncLabels.run();
@@ -57,8 +57,8 @@ final class MatchReplaceRuleDialog {
         gbc.fill = GridBagConstraints.HORIZONTAL;
 
         int y = 0;
-        addRow(form, gbc, y++, new JLabel("Alvo:"), targetBox);
-        addRow(form, gbc, y++, new JLabel("Host (substring, vazio = todos):"), hostField);
+        addRow(form, gbc, y++, new JLabel("Target:"), targetBox);
+        addRow(form, gbc, y++, new JLabel("Host (substring, empty = all):"), hostField);
         addRow(form, gbc, y++, matchLabel, matchField);
         addRow(form, gbc, y++, replaceLabel, replaceField);
 
@@ -71,7 +71,7 @@ final class MatchReplaceRuleDialog {
 
         while (true) {
             int result = JOptionPane.showConfirmDialog(parent, form,
-                    existing == null ? "Nova regra Match & Replace" : "Editar regra",
+                    existing == null ? "New Match & Replace rule" : "Edit rule",
                     JOptionPane.OK_CANCEL_OPTION, JOptionPane.PLAIN_MESSAGE);
             if (result != JOptionPane.OK_OPTION) {
                 return null;
@@ -84,15 +84,15 @@ final class MatchReplaceRuleDialog {
 
             if (match.isBlank()) {
                 JOptionPane.showMessageDialog(parent,
-                        target != null && target.isHeader() ? "Informe o nome do header." : "Informe o texto de Match.",
-                        "Campo obrigatório", JOptionPane.WARNING_MESSAGE);
+                        target != null && target.isHeader() ? "Enter the header name." : "Enter the Match text.",
+                        "Required field", JOptionPane.WARNING_MESSAGE);
                 continue;
             }
             if (regex) {
                 String error = MatchReplaceRule.validateRegex(match);
                 if (error != null) {
-                    JOptionPane.showMessageDialog(parent, "Regex inválida:\n" + error,
-                            "Regex inválida", JOptionPane.ERROR_MESSAGE);
+                    JOptionPane.showMessageDialog(parent, "Invalid regex:\n" + error,
+                            "Invalid regex", JOptionPane.ERROR_MESSAGE);
                     continue;
                 }
             }

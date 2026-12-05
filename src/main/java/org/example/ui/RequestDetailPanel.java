@@ -227,7 +227,7 @@ public class RequestDetailPanel extends JPanel {
     /** The little clipboard button (⧉) that copies content to the system clipboard with brief feedback. */
     private JButton createCopyButton(Supplier<String> contentSupplier) {
         JButton button = new JButton("⧉");
-        button.setToolTipText("Copiar todo o conteúdo");
+        button.setToolTipText("Copy the full content");
         button.setFocusPainted(false);
         button.setBackground(Theme.BG_SELECTED);
         button.setForeground(Theme.TEXT);
@@ -242,10 +242,10 @@ public class RequestDetailPanel extends JPanel {
             Toolkit.getDefaultToolkit().getSystemClipboard()
                     .setContents(new StringSelection(content == null ? "" : content), null);
             button.setText("✓");
-            button.setToolTipText("Copiado!");
+            button.setToolTipText("Copied!");
             Timer reset = new Timer(900, ev -> {
                 button.setText("⧉");
-                button.setToolTipText("Copiar todo o conteúdo");
+                button.setToolTipText("Copy the full content");
             });
             reset.setRepeats(false);
             reset.start();
@@ -347,7 +347,7 @@ public class RequestDetailPanel extends JPanel {
         if (log.isMatchReplaceApplied()) {
             meta = (meta.isEmpty() ? "" : meta + "  ·  ") + "✎ Match & Replace";
             metaLabel.setForeground(Theme.ORANGE);
-            metaLabel.setToolTipText("Esta requisição foi modificada por uma regra de Match & Replace");
+            metaLabel.setToolTipText("This request was modified by a Match & Replace rule");
         } else {
             metaLabel.setForeground(Theme.TEXT_MUTED);
             metaLabel.setToolTipText(null);
@@ -458,9 +458,9 @@ public class RequestDetailPanel extends JPanel {
     private void setBodyText(JTextArea area, String text) {
         if (text != null && text.length() > MAX_RENDER_CHARS) {
             int hidden = text.length() - MAX_RENDER_CHARS;
-            String notice = "\n\n──────── corpo truncado na exibição ────────\n"
-                    + Theme.formatSize(hidden) + " ocultos de " + Theme.formatSize(text.length())
-                    + ". Use o botão ⧉ (canto superior direito) para copiar o conteúdo completo.";
+            String notice = "\n\n──────── body truncated in the display ────────\n"
+                    + Theme.formatSize(hidden) + " hidden of " + Theme.formatSize(text.length())
+                    + ". Use the ⧉ button (top-right corner) to copy the full content.";
             setTextIfChanged(area, text.substring(0, MAX_RENDER_CHARS) + notice);
         } else {
             setTextIfChanged(area, text);
@@ -472,8 +472,8 @@ public class RequestDetailPanel extends JPanel {
         BodyDecoder.Result result = bytes.length <= PRETTY_PRINT_LIMIT
                 ? BodyDecoder.decode(bytes)
                 : new BodyDecoder.Result("binary", BodyDecoder.hexDump(bytes, BodyDecoder.HEX_LIMIT));
-        String banner = "⬢ corpo binário — " + result.badge() + " · " + Theme.formatSize(bytes.length)
-                + "   (decodificado; não é o texto cru)\n"
+        String banner = "⬢ binary body — " + result.badge() + " · " + Theme.formatSize(bytes.length)
+                + "   (decoded; not the raw text)\n"
                 + "──────────────────────────────────────────────\n\n";
         return banner + result.text();
     }

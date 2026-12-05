@@ -33,10 +33,10 @@ public class MatchReplaceFrame extends JFrame implements MatchReplaceEngine.List
         content.setBackground(Theme.BG_DARK);
         setContentPane(content);
 
-        JLabel help = new JLabel("<html>Regras aplicadas pelo proxy em tempo real. "
-                + "URL/Body usam match (texto ou regex, com $1 na substituição); "
-                + "Header define o valor (vazio = <b>remover</b> o header). "
-                + "Host vazio = todos os hosts.</html>");
+        JLabel help = new JLabel("<html>Rules applied by the proxy in real time. "
+                + "URL/Body use match (text or regex, with $1 in the replacement); "
+                + "Header sets the value (empty = <b>remove</b> the header). "
+                + "Empty host = all hosts.</html>");
         help.setForeground(Theme.TEXT_MUTED);
         help.setFont(Theme.UI);
         help.setBorder(new EmptyBorder(8, 10, 8, 10));
@@ -101,11 +101,11 @@ public class MatchReplaceFrame extends JFrame implements MatchReplaceEngine.List
 
         JPanel buttons = new JPanel(new FlowLayout(FlowLayout.LEFT, 6, 6));
         buttons.setOpaque(false);
-        buttons.add(RequestDetailPanel.createButton("Add", "Nova regra", e -> addRule()));
-        buttons.add(RequestDetailPanel.createButton("Edit", "Editar a regra selecionada", e -> editSelected()));
-        buttons.add(RequestDetailPanel.createButton("Remove", "Remover a regra selecionada", e -> removeSelected()));
-        buttons.add(RequestDetailPanel.createButton("▲", "Subir (ordem de aplicação)", e -> moveSelected(-1)));
-        buttons.add(RequestDetailPanel.createButton("▼", "Descer (ordem de aplicação)", e -> moveSelected(1)));
+        buttons.add(RequestDetailPanel.createButton("Add", "New rule", e -> addRule()));
+        buttons.add(RequestDetailPanel.createButton("Edit", "Edit the selected rule", e -> editSelected()));
+        buttons.add(RequestDetailPanel.createButton("Remove", "Remove the selected rule", e -> removeSelected()));
+        buttons.add(RequestDetailPanel.createButton("▲", "Move up (application order)", e -> moveSelected(-1)));
+        buttons.add(RequestDetailPanel.createButton("▼", "Move down (application order)", e -> moveSelected(1)));
         bar.add(buttons, BorderLayout.WEST);
 
         statusLabel = new JLabel();
@@ -162,7 +162,7 @@ public class MatchReplaceFrame extends JFrame implements MatchReplaceEngine.List
     private void updateStatus() {
         int total = model.getRowCount();
         long enabled = engine.getRules().stream().filter(MatchReplaceRule::isEnabled).count();
-        statusLabel.setText(enabled + " ativa(s) de " + total + " regra(s)  ");
+        statusLabel.setText(enabled + " active of " + total + " rule(s)  ");
     }
 
     @Override
