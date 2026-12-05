@@ -1,6 +1,6 @@
 # Roadmap
 
-Feature status and backlog, focused on bug bounty against Riot's services. Update it when you finish or plan something.
+Feature status and backlog. Update it when you finish or plan something.
 
 ## Done
 
@@ -15,7 +15,7 @@ Feature status and backlog, focused on bug bounty against Riot's services. Updat
 - **Session logs + HAR export:** `SessionLogger` writes a running .txt (one line per request, table-style) under `~/.league-of-legends-mitm/logs/` on each run; the **"Export HAR"** button exports the whole capture as HAR 1.2 (headers + bodies, binary as base64), re-importable in Burp/DevTools and useful as evidence. Classes `ui/SessionLogger` and `ui/HarExporter`. (HAR *import* stays in the next-up list.)
 - **Match & Replace:** the **Match & Replace** window (toolbar button) with rules applied by the proxy in real time: rewrites the URL, headers (set/remove) and body of the **request**, and the headers/body of the **response**. Literal or regex match (with `$1` in the replacement), optional host filter, per-rule on/off. Modified requests/responses get a `✎ Match & Replace` mark in the detail panel. Logic in `proxy/MatchReplaceRule` + `proxy/MatchReplaceEngine`; UI in `ui/MatchReplaceFrame`/`MatchReplaceTableModel`/`MatchReplaceCellRenderer`/`MatchReplaceRuleDialog`.
 
-## Next up (suggested order for bug bounty)
+## Next up (suggested order)
 
 1. **Search and history in the Repeater** — Ctrl+F in the response; per-tab send history.
 2. **Breakpoints / intercept** — pause a request/response that matches a rule, edit it and release.

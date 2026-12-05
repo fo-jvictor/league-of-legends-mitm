@@ -7,7 +7,7 @@ import java.util.Map;
 import java.util.regex.Pattern;
 
 /**
- * Auto-triage markers for a request: highlights what is likely interesting for bug bounty
+ * Auto-triage markers for a request: highlights what is likely interesting during analysis
  * (auth material, cookies, tokens, object IDs) so you don't have to read every request.
  */
 public final class RequestFlags {

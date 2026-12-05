@@ -17,7 +17,7 @@ import java.util.Map;
 /**
  * Exports captured requests as an <a href="http://www.softwareishard.com/blog/har-12-spec/">HAR 1.2</a>
  * file — the standard HTTP archive that Burp, Chrome DevTools and Fiddler can re-import. Carries full
- * fidelity (request/response headers + bodies), so it doubles as evidence for a bug-bounty report.
+ * fidelity (request/response headers + bodies), so it doubles as a full capture for later analysis.
  *
  * <p>Binary response bodies (protobuf, compressed, telemetry) are stored base64-encoded
  * ({@code content.encoding = "base64"}) so nothing is lost.

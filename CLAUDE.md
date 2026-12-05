@@ -4,7 +4,7 @@ Guide for AI-assisted development of this project. Keep this file **short** — 
 
 ## What it is
 
-A MITM (man-in-the-middle) proxy for the League of Legends / Riot Client, in **Java 21 + Swing**. It intercepts the client's HTTP and TCP traffic by redirecting everything to `127.0.0.1`, shows the requests in a GUI, and lets you resend them edited (Repeater). Author's goal: **authorized bug bounty research** against Riot's services.
+A MITM (man-in-the-middle) proxy for the League of Legends / Riot Client, in **Java 21 + Swing**. It intercepts the client's HTTP and TCP traffic by redirecting everything to `127.0.0.1`, shows the requests in a GUI, and lets you resend them edited (Repeater). Author's goal: **authorized security research** on the author's own client traffic.
 
 ## How it works (overview)
 
@@ -15,7 +15,7 @@ A MITM (man-in-the-middle) proxy for the League of Legends / Riot Client, in **J
 5. The Swing GUI records every request; on exit, it restores the original `system.yaml`.
 
 Detailed flow and class map: see **`docs/ARCHITECTURE.md`**.
-Backlog and bug bounty features: see **`docs/ROADMAP.md`**.
+Backlog and planned features: see **`docs/ROADMAP.md`**.
 
 ## Build and run
 
@@ -45,4 +45,4 @@ Backlog and bug bounty features: see **`docs/ROADMAP.md`**.
 
 - When you change the architecture (new proxy, new flow, new screen), **update `docs/ARCHITECTURE.md`** and, if you change a build/convention/gotcha, this file.
 - When you finish or plan a feature, update `docs/ROADMAP.md`.
-- Bug bounty: stay within Riot's program targets and rules (HackerOne); record the steps; don't degrade other players' service.
+- Research: only inspect your own client traffic; follow Riot's terms of service; record the steps; don't degrade other players' service.
