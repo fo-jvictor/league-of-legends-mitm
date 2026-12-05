@@ -85,7 +85,6 @@ public class SystemYamlManager {
                             modifiedLines.add(portIndentation + "lcds_port: " + localPort);
                             portToHostMap.put(localPort, relayHost);
                             portToRemotePortMap.put(localPort, remotePort);
-                            System.out.println("[YamlManager] Redirecting " + relayHost + ":" + remotePort + " to local port " + localPort);
 
                             i += 3;
                             continue;

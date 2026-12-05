@@ -93,7 +93,6 @@ public class TunnelProxyServer implements Runnable, AutoCloseable {
         while (running && serverSocket != null && !serverSocket.isClosed()) {
             try {
                 Socket clientSocket = serverSocket.accept();
-                System.out.println("[ProxyServer] Accepted connection from client " + clientSocket.getRemoteSocketAddress() + " on port " + localPort);
 
                 // The handler connects to the remote host itself, so accept() is never blocked by a slow remote.
                 TunnelConnectionHandler handler = new TunnelConnectionHandler(

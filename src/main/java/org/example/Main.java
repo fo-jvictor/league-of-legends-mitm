@@ -21,6 +21,12 @@ public class Main {
             return;
         }
 
+        // Verbose auth-flow logging is OFF by default (keeps tokens/credentials out of stdout).
+        if (hasFlag(args, "--debug-auth", "-debug-auth", "debug-auth")) {
+            org.example.proxy.AuthLog.setEnabled(true);
+            System.out.println("[Main] Auth debug logging ENABLED (sensitive values are masked).");
+        }
+
         ProxyLifecycleManager manager = null;
         try {
             File systemYaml = RiotInstallationResolver.resolveSystemYaml();
@@ -40,6 +46,9 @@ public class Main {
             manager.startConfigProxy(21123);
 
             manager.startTunnelProxies();
+
+            // Live per-session .txt log of every captured request (tail-able; survives a hard kill).
+            org.example.ui.SessionLogger.getInstance().start();
 
             System.out.println("[Main] Starting request visualizer GUI...");
             javax.swing.SwingUtilities.invokeLater(() -> {

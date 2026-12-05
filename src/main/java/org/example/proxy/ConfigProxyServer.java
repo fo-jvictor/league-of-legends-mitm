@@ -79,7 +79,6 @@ public class ConfigProxyServer implements HttpHandler, AutoCloseable {
             }
 
             String targetUrl = "https://clientconfig.rpg.riotgames.com" + pathAndQuery;
-            System.out.println("\n" + LOG + " Intercepted request: " + method + " " + requestUri.getPath());
 
             byte[] requestBodyBytes = exchange.getRequestBody().readAllBytes();
 
@@ -98,8 +97,6 @@ public class ConfigProxyServer implements HttpHandler, AutoCloseable {
             int statusCode = response.statusCode();
             byte[] responseBody = HttpProxySupport.decodeBody(response, LOG);
 
-            System.out.println(LOG + " Riot Server responded with status code: " + statusCode);
-
             // If JSON response, modify config hosts and ports
             String contentType = response.headers().firstValue("Content-Type").orElse("");
             if (contentType.contains("json") && responseBody.length > 0) {
@@ -115,7 +112,6 @@ public class ConfigProxyServer implements HttpHandler, AutoCloseable {
                     modifiedJsonStr = UrlRewriter.rewriteUrls(modifiedJsonStr, LOG);
 
                     responseBody = modifiedJsonStr.getBytes(StandardCharsets.UTF_8);
-                    System.out.println(LOG + " Modified JSON config response successfully.");
                 } catch (Exception e) {
                     System.err.println(LOG + " Failed to parse/modify response JSON: " + e.getMessage());
                 }
@@ -178,7 +174,6 @@ public class ConfigProxyServer implements HttpHandler, AutoCloseable {
                         String portKey = key.replace("lcds_host", "lcds_port");
                         if (json.has(portKey)) {
                             replacements.put(portKey, localPort);
-                            System.out.println(LOG + " Remapped config: " + hostKey + " -> 127.0.0.1:" + localPort);
                         }
                     }
                 }

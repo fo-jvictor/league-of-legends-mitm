@@ -85,7 +85,6 @@ public class HttpReverseProxyServer implements HttpHandler, AutoCloseable {
             }
 
             String targetUrl = targetHost + pathAndQuery;
-            System.out.println("\n" + logPrefix + " Intercepted request: " + method + " " + pathAndQuery);
 
             byte[] requestBodyBytes = exchange.getRequestBody().readAllBytes();
 
@@ -107,26 +106,24 @@ public class HttpReverseProxyServer implements HttpHandler, AutoCloseable {
             }
             RequestLogManager.getInstance().addLog(logEntry);
 
-            // Log incoming headers for debugging
-            if (targetHost.contains("authenticate")) {
+            // Auth-flow debug dump. OFF by default — enable with --debug-auth (or -Dauth.debug=true).
+            // Even when ON, values pass through AuthLog masking so tokens/credentials never hit stdout raw.
+            if (AuthLog.enabled() && targetHost.contains("authenticate")) {
                 System.out.println("[HTTPProxy: Debug] Incoming Client Headers:");
-                exchange.getRequestHeaders().forEach((k, v) -> System.out.println("  " + k + ": " + v));
-            }
+                exchange.getRequestHeaders().forEach((k, v) ->
+                        System.out.println("  " + k + ": " + AuthLog.maskHeader(k, v)));
 
-            // Log outgoing headers for debugging
-            if (targetHost.contains("authenticate")) {
                 System.out.println("[HTTPProxy: Debug] Outgoing Proxy Headers:");
                 exchange.getRequestHeaders().forEach((key, values) -> {
                     if (HttpProxySupport.isSkippedRequestHeader(key)) {
                         return;
                     }
-                    for (String val : values) {
-                        System.out.println("  " + key + ": " + val);
-                    }
+                    System.out.println("  " + key + ": " + AuthLog.maskHeader(key, values));
                 });
                 System.out.println("  Accept-Encoding: gzip");
                 if (requestBodyBytes.length > 0) {
-                    System.out.println("[HTTPProxy: Debug] Outgoing Body: " + new String(requestBodyBytes, StandardCharsets.UTF_8));
+                    System.out.println("[HTTPProxy: Debug] Outgoing Body: "
+                            + AuthLog.maskBody(new String(requestBodyBytes, StandardCharsets.UTF_8)));
                 }
             }
 
@@ -136,8 +133,6 @@ public class HttpReverseProxyServer implements HttpHandler, AutoCloseable {
                     HttpResponse.BodyHandlers.ofByteArray());
             int statusCode = response.statusCode();
             byte[] responseBody = HttpProxySupport.decodeBody(response, logPrefix);
-
-            System.out.println(logPrefix + " Target server responded: " + statusCode);
 
             // Match & Replace on the response (headers copied into a mutable, case-insensitive map).
             Map<String, List<String>> responseHeaders = new TreeMap<>(String.CASE_INSENSITIVE_ORDER);
@@ -156,13 +151,6 @@ public class HttpReverseProxyServer implements HttpHandler, AutoCloseable {
                 logEntry.setResponseBodyBytes(responseBody);
             }
             RequestLogManager.getInstance().updateLog(logEntry);
-
-            // Print body log preview for JSON responses
-            String contentType = response.headers().firstValue("Content-Type").orElse("");
-            if (contentType.contains("json") && responseBody.length > 0) {
-                String preview = new String(responseBody, 0, Math.min(responseBody.length, 500), StandardCharsets.UTF_8);
-                System.out.println(logPrefix + " JSON Response Preview:\n" + preview);
-            }
 
             // Copy response headers back to client (post Match & Replace)
             responseHeaders.forEach((key, values) -> {
