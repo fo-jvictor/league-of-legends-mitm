@@ -6,6 +6,16 @@ It transparently routes the client's traffic through `127.0.0.1`, shows every re
 
 > Inspects **your own** client traffic on **your own** machine. Use it responsibly.
 
+## Screenshots
+
+**Main window** — live request table with triage flags, filters and a detail panel:
+
+![Request Visualizer](docs/images/request-visualizer.png)
+
+**Repeater** — resend an edited request and inspect the response:
+
+![Repeater](docs/images/repeater.png)
+
 ## Features
 
 - **Live capture** of the client's HTTP(S) and raw TCP (LCDS) traffic in a sortable table.
