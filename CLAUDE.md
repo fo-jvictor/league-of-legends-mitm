@@ -37,7 +37,7 @@ Backlog e features de bug bounty: veja **`docs/ROADMAP.md`**.
 
 ## Pegadinhas / decisões importantes
 
-- **Logs de credenciais são intencionais.** `HttpReverseProxyServer` imprime corpo de login e headers `Authorization`/`Cookie` quando o host contém `authenticate`. É de propósito, para observar o login. O repositório é **privado** (github.com/fo-jvictor/league-of-legends-mitm) — mantê-lo privado; esses logs são de runtime (não há segredos commitados no código).
+- **Log de auth é desligado por padrão.** O dump verboso de headers/corpo de login (`HttpReverseProxyServer`, host contendo `authenticate`) só roda com a flag `--debug-auth` (ou `-Dauth.debug=true`); mesmo ligado, tokens/credenciais passam por `proxy/AuthLog` e saem **mascarados** no stdout. O preview de resposta JSON também é sempre mascarado (os endpoints de token devolvem `access_token`/`id_token` ali). A GUI continua mostrando o corpo completo localmente — o mascaramento protege só o console (que pode ir parar em print/terminal compartilhado). Nunca há segredos commitados no código; a captura de runtime (logs `.txt`/`.har`) fica em `~/.league-of-legends-mitm/`, fora do repo.
 - **`system.yaml` pode ficar modificado** se o processo for morto à força (taskkill/crash) antes do shutdown hook. O backup fica em `system.yaml.backup` ao lado dele; na próxima execução ele é restaurado antes de reescrever. Para restaurar na hora, sem subir o app: `Main --restore` / `restore-system-yaml.bat`.
 - Mantenha os testes/validações em servidores locais falsos (localhost), nunca batendo nos servidores reais da Riot sem necessidade.
 
