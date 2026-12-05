@@ -19,9 +19,9 @@ Backlog and planned features: see **`docs/ROADMAP.md`**.
 
 ## Build and run
 
-- **JDK 21** required (uses virtual threads, switch patterns). On this machine: `C:\Users\jvict\.jdks\liberica-21.0.4`.
+- **JDK 21** required (uses virtual threads, switch patterns). Any JDK 21 distribution works (Liberica, Temurin, etc.).
 - Dependencies (Maven): `snakeyaml` 2.2, `org.json` 20240303. Main class: `org.example.Main`.
-- Normal build: via IntelliJ, or `mvn compile` / `mvn package`. (Note: `mvn` may not be on this machine's PATH; the Liberica JDK 21 is at the path above.)
+- Normal build: via IntelliJ, or `mvn compile` / `mvn package`. (Note: `mvn` may not be on PATH; point your build at a JDK 21.)
 - **Running for real requires administrator privileges**: the app writes to `system.yaml` inside the Riot installation and kills/relaunches the client's processes. Running it closes any open LoL.
 - **Tests:** JUnit 5 in `src/test/java` — run via IntelliJ or `mvn test`. Targets: yaml rewrite, `cleanSetCookieHeader`, `UrlRewriter`, `RequestFilter` (pure, don't start proxies).
 - **Recovery:** if the app was force-killed and LoL stopped connecting, `Main --restore` (or `restore-system-yaml.bat`) puts the original `system.yaml` back from the backup, without starting anything.
